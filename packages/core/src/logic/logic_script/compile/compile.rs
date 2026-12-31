@@ -573,6 +573,36 @@ mod tests {
     }
 
     #[test]
+    fn numbers_messages_the_way_the_decompiler_reads_them() {
+        let uriquest = uriquest();
+        let (compiled, _diagnostics) = compile_logic_script(
+            "print(\"new\");\nprint(m1);\nreturn();\n#message 1 \"first\"\n",
+            "src/logic/0.agilogic",
+            &uriquest.decode_word_list().unwrap(),
+            &uriquest.decode_object_list().unwrap(),
+            &uriquest.config.agi_version,
+            &uriquest,
+        )
+        .unwrap();
+
+        // message 1 is at index 0, and the message added for the literal follows it
+        assert_eq!(compiled.messages.get(&0).unwrap(), "first");
+        assert_eq!(compiled.messages.get(&1).unwrap(), "new");
+
+        let args = compiled
+            .instructions
+            .iter()
+            .filter_map(|instruction| match instruction {
+                LogicInstruction::Command(command) if command.agi_command.name == "print" => {
+                    Some(command.args[0])
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(args, vec![2, 1]);
+    }
+
+    #[test]
     fn compiles_words_missing_from_the_word_list() {
         let uriquest = uriquest();
         let (compiled, _diagnostics) = compile_logic_script(
