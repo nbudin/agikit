@@ -317,10 +317,14 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
         volumes: &EncodedResourceVolumeCollection,
     ) -> Result<(), EncodingError> {
         for (volume_number, volume) in volumes.volumes.iter() {
-            info!("Writing VOL.{}", volume_number);
+            let filename = match self.config.agi_version.major {
+                AGIMajorVersion::AGI2 => format!("VOL.{}", volume_number),
+                AGIMajorVersion::AGI3 => format!("{}VOL.{}", self.config.game_id, volume_number),
+            };
+            info!("Writing {}", filename);
             let out = self.file_provider.create_file(
                 Path::new("build")
-                    .join(format!("VOL.{}", volume_number).as_str())
+                    .join(filename)
                     .as_os_str()
                     .to_str()
                     .unwrap(),
