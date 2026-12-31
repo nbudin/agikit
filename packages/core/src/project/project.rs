@@ -158,25 +158,34 @@ impl<FP: FileProvider> Project<FP> {
             .to_string()
     }
 
-    pub fn word_list_source_path(&self) -> String {
+    /// Where a source file is, relative to the project root. Projects made by the TypeScript
+    /// version of agikit keep these files in src/ rather than in the root.
+    pub(crate) fn source_file(&self, filename: &str) -> String {
+        let in_source_dir = format!("src/{filename}");
+        if !self.file_provider.exists(filename) && self.file_provider.exists(&in_source_dir) {
+            in_source_dir
+        } else {
+            filename.to_string()
+        }
+    }
+
+    fn source_file_path(&self, filename: &str) -> String {
         Path::new(&self.base_path())
-            .join("words.txt")
+            .join(self.source_file(filename))
             .to_string_lossy()
             .to_string()
+    }
+
+    pub fn word_list_source_path(&self) -> String {
+        self.source_file_path("words.txt")
     }
 
     pub fn object_list_source_path(&self) -> String {
-        Path::new(&self.base_path())
-            .join("object.json")
-            .to_string_lossy()
-            .to_string()
+        self.source_file_path("object.json")
     }
 
     pub fn explicit_volume_config_path(&self) -> String {
-        Path::new(&self.base_path())
-            .join("resourceVolumes.json")
-            .to_string_lossy()
-            .to_string()
+        self.source_file_path("resourceVolumes.json")
     }
 
     pub fn read_explicit_volume_config(
