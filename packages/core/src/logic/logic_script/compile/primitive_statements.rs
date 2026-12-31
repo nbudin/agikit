@@ -271,6 +271,12 @@ impl LogicScriptStatementGraphNode for LogicScriptPrimitiveStatement {
         }
     }
 
+    fn remove_else_keyword(&mut self) {
+        if let LogicScriptPrimitiveStatementBody::IfStatement(body) = &mut self.body {
+            body.else_keyword = None;
+        }
+    }
+
     fn has_else_keyword(&self) -> bool {
         match &self.body {
             LogicScriptPrimitiveStatementBody::IfStatement(body) => body.else_keyword.is_some(),

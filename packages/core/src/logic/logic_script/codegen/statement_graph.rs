@@ -45,6 +45,7 @@ pub trait LogicScriptStatementGraphNode: Clone + Debug + LabeledNode {
     /// Returns true if this is an if statement with an else keyword, even if the
     /// else_statements list is empty (as happens after unrolling).
     fn has_else_keyword(&self) -> bool;
+    fn remove_else_keyword(&mut self);
     #[cfg(feature = "dot")]
     fn node_attrs(&self, context: &AsmCodeGenerationContext) -> String;
 }
@@ -72,6 +73,12 @@ impl<Arg: LogicArgument + AsParsedLogicArgument + Clone + Debug> LogicScriptStat
         match &self.body {
             LogicScriptStatementBody::IfStatement(body) => body.else_keyword.is_some(),
             _ => false,
+        }
+    }
+
+    fn remove_else_keyword(&mut self) {
+        if let LogicScriptStatementBody::IfStatement(body) = &mut self.body {
+            body.else_keyword = None;
         }
     }
 
@@ -168,6 +175,9 @@ pub struct LogicScriptStatementGraph<N: LogicScriptStatementGraphNode> {
     /// optimization (when convergence gotos still exist) so it survives
     /// after the gotos are removed by optimization passes.
     convergence_points: HashMap<NodeIndex, NodeIndex>,
+    /// The gotos at the end of `then` clauses that mark those convergence points. They become
+    /// unnecessary once the `else` clause is reconstructed.
+    convergence_goto_node_ids: HashSet<NodeIndex>,
 }
 
 impl<N: LogicScriptStatementGraphNode> LogicScriptStatementGraph<N> {
@@ -327,6 +337,7 @@ impl<N: LogicScriptStatementGraphNode> LogicScriptStatementGraph<N> {
             label_map,
             initial_goto_target_labels,
             convergence_points,
+            convergence_goto_node_ids,
         })
     }
 }
@@ -712,6 +723,7 @@ impl<N: LogicScriptStatementGraphNode>
 
 pub struct RemoveRedundantJumpsPass {
     domination_analysis: DominationAnalysis,
+    convergence_goto_node_ids: HashSet<NodeIndex>,
 }
 
 impl RemoveRedundantJumpsPass {
@@ -723,6 +735,7 @@ impl RemoveRedundantJumpsPass {
 
         Self {
             domination_analysis,
+            convergence_goto_node_ids: statement_graph.convergence_goto_node_ids.clone(),
         }
     }
 }
@@ -744,22 +757,51 @@ impl<N: LogicScriptStatementGraphNode>
             return OptimizationResult::Unchanged;
         };
 
+        // A goto is redundant if control would reach its target without it, which depends on
+        // where the statement is, not on whether every path eventually reaches the target
+        let falls_through_to_target =
+            graph
+                .edges_directed(node_id, Direction::Outgoing)
+                .any(|edge| {
+                    matches!(
+                        edge.weight(),
+                        LogicScriptStatementGraphEdge::Next
+                            | LogicScriptStatementGraphEdge::BlockExit
+                    ) && edge.target() == target_id
+                });
+
         let prev_edges = graph.incoming_edge_data(node_id);
 
-        // A goto is NOT redundant if its target dominates any of its predecessors,
-        // because that means the goto implements a back-edge (loop). Removing it would
-        // either create a self-loop or lose the loop structure.
-        let is_back_edge = prev_edges
-            .iter()
-            .any(|(_, prev_id, _)| self.domination_analysis.dominates(target_id, *prev_id));
-
-        let is_redundant_jump = !is_back_edge
+        // A convergence goto doesn't fall through until the else clause is reconstructed. It may
+        // also be a loop, which has to stay.
+        let is_convergence_jump = self.convergence_goto_node_ids.contains(&node_id)
             && prev_edges.iter().all(|(_, prev_id, _)| {
-                self.domination_analysis.post_dominates(target_id, *prev_id)
+                !self.domination_analysis.dominates(target_id, *prev_id)
+                    && self.domination_analysis.post_dominates(target_id, *prev_id)
             });
 
-        if is_redundant_jump {
+        if falls_through_to_target || is_convergence_jump {
+            // If the goto is the last statement in its block, whatever leads to it now leaves
+            // the block. Treating the target as the next statement would move it into the block.
+            let ends_block = graph
+                .edges_directed(node_id, Direction::Outgoing)
+                .any(|edge| *edge.weight() == LogicScriptStatementGraphEdge::BlockExit);
+
             for (edge_id, source_id, weight) in prev_edges {
+                // An else clause that was only this goto is now empty. Left with an else
+                // keyword, it would be taken to be everything after the if statement.
+                if ends_block
+                    && weight == LogicScriptStatementGraphEdge::IfElse
+                    && let Some(source) = graph.node_weight_mut(source_id)
+                {
+                    source.remove_else_keyword();
+                }
+
+                let weight = match weight {
+                    LogicScriptStatementGraphEdge::GotoTarget => weight,
+                    _ if ends_block => LogicScriptStatementGraphEdge::BlockExit,
+                    _ => weight,
+                };
                 if !graph.contains_edge(source_id, target_id) {
                     graph.add_edge(source_id, target_id, weight);
                 }
@@ -1003,6 +1045,11 @@ mod tests {
             target_statement_id,
             LogicScriptStatementGraphEdge::GotoTarget,
         );
+        graph.add_edge(
+            goto_id,
+            target_statement_id,
+            LogicScriptStatementGraphEdge::Next,
+        );
         let mut statement_graph = LogicScriptStatementGraph {
             label_map: NodeLabelMap::new(&graph, first_statement_id),
             graph,
@@ -1010,6 +1057,7 @@ mod tests {
             identifiers: IdentifierMap::builtins(),
             initial_goto_target_labels: HashSet::new(),
             convergence_points: HashMap::new(),
+            convergence_goto_node_ids: HashSet::new(),
         };
         let mut pass = RemoveRedundantJumpsPass::new(&statement_graph);
 
