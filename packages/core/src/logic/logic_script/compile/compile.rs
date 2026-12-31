@@ -512,7 +512,10 @@ pub fn compile_logic_script<FP: FileProvider>(
 #[cfg(test)]
 mod tests {
     use crate::{
-        logic::logic_script::compile::compile::compile_logic_script,
+        logic::{
+            LogicConditionClause, LogicInstruction,
+            logic_script::compile::compile::compile_logic_script,
+        },
         resources::{encode::Encode, file_provider::FileProvider},
         test_data::uriquest,
     };
@@ -534,5 +537,27 @@ mod tests {
         .unwrap();
 
         compiled.encode_to_vec(false).unwrap();
+    }
+
+    #[test]
+    fn compiles_words_missing_from_the_word_list() {
+        let uriquest = uriquest();
+        let (compiled, _diagnostics) = compile_logic_script(
+            "if (said(w1014, w65535)) { return(); }\nreturn();\n",
+            "src/logic/0.agilogic",
+            &uriquest.decode_word_list().unwrap(),
+            &uriquest.decode_object_list().unwrap(),
+            &uriquest.config.agi_version,
+            &uriquest,
+        )
+        .unwrap();
+
+        let LogicInstruction::Condition(condition) = &compiled.instructions[0] else {
+            panic!("expected a condition");
+        };
+        let LogicConditionClause::Test(test) = &condition.clauses[0] else {
+            panic!("expected a test");
+        };
+        assert_eq!(test.args, vec![1014, 65535]);
     }
 }
