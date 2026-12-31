@@ -1,7 +1,6 @@
 use std::{
     io::Cursor,
-    path::{Path, PathBuf},
-    str::FromStr,
+    path::Path,
     sync::{Arc, LazyLock, Mutex},
 };
 
@@ -105,7 +104,15 @@ impl<FP: FileProvider> Project<FP> {
                 },
             };
 
-            let dirs = ResourceDirs::read(decode_options).unwrap();
+            let dirs = match ResourceDirs::read(decode_options) {
+                // A project that has never been built has no directory files yet
+                Err(DecodingError::IoError(error))
+                    if error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    ResourceDirs::from_dir_entries([])
+                }
+                result => result.unwrap(),
+            };
 
             let version_data = match major_version_lazy {
                 AGIMajorVersion::AGI2 => ResourceCollectionVersionData::AGI2,
@@ -242,8 +249,7 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
         ] {
             info!("Writing {}", filename);
             let out = self.file_provider.create_file(
-                PathBuf::from_str(&self.destination_path())
-                    .unwrap()
+                Path::new("build")
                     .join(filename)
                     .as_os_str()
                     .to_str()
@@ -261,8 +267,7 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
 
     pub fn write_v3_dir_file(&self) -> Result<(), EncodingError> {
         let out = self.file_provider.create_file(
-            PathBuf::from_str(&self.destination_path())
-                .unwrap()
+            Path::new("build")
                 .join(format!("{}DIR", self.config.game_id).as_str())
                 .as_os_str()
                 .to_str()
@@ -285,8 +290,7 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
 
     pub fn write_object(&self, object_list: &ObjectList) -> Result<(), EncodingError> {
         let out = self.file_provider.create_file(
-            PathBuf::from_str(&self.destination_path())
-                .unwrap()
+            Path::new("build")
                 .join("OBJECT")
                 .as_os_str()
                 .to_str()
@@ -298,8 +302,7 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
 
     pub fn write_words_tok(&self, word_list: &WordList) -> Result<(), EncodingError> {
         let out = self.file_provider.create_file(
-            PathBuf::from_str(&self.destination_path())
-                .unwrap()
+            Path::new("build")
                 .join("WORDS.TOK")
                 .as_os_str()
                 .to_str()
@@ -316,8 +319,7 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
         for (volume_number, volume) in volumes.volumes.iter() {
             info!("Writing VOL.{}", volume_number);
             let out = self.file_provider.create_file(
-                PathBuf::from_str(&self.destination_path())
-                    .unwrap()
+                Path::new("build")
                     .join(format!("VOL.{}", volume_number).as_str())
                     .as_os_str()
                     .to_str()

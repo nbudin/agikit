@@ -170,29 +170,15 @@ impl<IFP: FileProvider> Project<IFP> {
         let mut warning_resources: Vec<DirEntry> = vec![];
 
         info!("Extracting WORDS.TOK");
-        let word_list = WordList::decode(
-            &mut self.open_file(
-                &Path::new(&self.base_path())
-                    .join("WORDS.TOK")
-                    .to_string_lossy(),
-            )?,
-            (),
-        )?;
+        let word_list = WordList::decode(&mut self.open_file("WORDS.TOK")?, ())?;
         output_project
-            .create_file(output_project.word_list_source_path().as_str())?
+            .create_file("words.txt")?
             .write(export_words(&word_list).as_bytes())?;
 
         info!("Extracting OBJECT");
-        let object_list = ObjectList::decode(
-            &mut self.open_file(
-                &Path::new(&self.base_path())
-                    .join("OBJECT")
-                    .to_string_lossy(),
-            )?,
-            (),
-        )?;
+        let object_list = ObjectList::decode(&mut self.open_file("OBJECT")?, ())?;
         output_project
-            .create_file(output_project.object_list_source_path().as_str())?
+            .create_file("object.json")?
             .write(serde_json::to_string_pretty(&object_list)?.as_bytes())?;
 
         for resource_type in &[
@@ -231,8 +217,7 @@ impl<IFP: FileProvider> Project<IFP> {
         }
 
         info!("Writing project config");
-        let config_file =
-            output_project.create_file(output_project.project_config_path().as_str())?;
+        let config_file = output_project.create_file("agikit-project.json")?;
         serde_json::to_writer_pretty(config_file, &output_project.config)?;
 
         Ok(())
@@ -246,7 +231,7 @@ impl<IFP: FileProvider> Project<IFP> {
         options: &ExtractConfig,
     ) -> Result<(), ExtractError> {
         let lowercase_resource_type = dir_entry.resource_type.to_string().to_lowercase();
-        let dest_dir = Path::new(&output_project.source_path()).join(&lowercase_resource_type);
+        let dest_dir = Path::new("src").join(&lowercase_resource_type);
         let dest_path = dest_dir
             .join(format!(
                 "{}.agi{}",

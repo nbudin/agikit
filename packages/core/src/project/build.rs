@@ -158,26 +158,29 @@ fn scan_resource_src_dir<FP: FileProvider>(
     path: &str,
     extension: &str,
 ) -> Result<impl Iterator<Item = (String, u8)>, std::io::Error> {
-    Ok(file_provider
-        .list_files(Some(path))?
-        .into_iter()
-        .filter_map(move |filename| {
-            if filename.ends_with(extension)
-                && let Ok(resource_number) = filename.strip_suffix(extension).unwrap().parse::<u8>()
-            {
-                Some((
-                    PathBuf::from_str(path)
-                        .unwrap()
-                        .join(filename)
-                        .as_os_str()
-                        .to_string_lossy()
-                        .into_owned(),
-                    resource_number,
-                ))
-            } else {
-                None
-            }
-        }))
+    let filenames = match file_provider.list_files(Some(path)) {
+        // A project doesn't need a source directory for resource types it doesn't use
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        result => result?,
+    };
+
+    Ok(filenames.into_iter().filter_map(move |filename| {
+        if filename.ends_with(extension)
+            && let Ok(resource_number) = filename.strip_suffix(extension).unwrap().parse::<u8>()
+        {
+            Some((
+                PathBuf::from_str(path)
+                    .unwrap()
+                    .join(filename)
+                    .as_os_str()
+                    .to_string_lossy()
+                    .into_owned(),
+                resource_number,
+            ))
+        } else {
+            None
+        }
+    }))
 }
 
 impl<FP: FileProvider + WritableFileProvider + 'static> Project<FP> {
@@ -222,20 +225,15 @@ impl<FP: FileProvider + WritableFileProvider + 'static> Project<FP> {
     }
 
     pub fn build(&self) -> Result<(), BuildError> {
-        let destination_path = self.destination_path();
-        self.file_provider.create_dir_all(&destination_path)?;
+        // Paths given to the file provider are relative to the project root
+        self.file_provider.create_dir_all("build")?;
 
-        let word_list = words_txt::parse_word_list(
-            self.file_provider
-                .read_file_utf8(self.word_list_source_path().as_str())?
-                .as_str(),
-        )
-        .map_err(DecodingError::WordListSyntaxError)?;
-        let object_list: ObjectList = serde_json::from_reader(
-            self.file_provider
-                .open_file(self.object_list_source_path().as_str())?,
-        )
-        .map_err(DecodingError::SerdeJsonError)?;
+        let word_list =
+            words_txt::parse_word_list(self.file_provider.read_file_utf8("words.txt")?.as_str())
+                .map_err(DecodingError::WordListSyntaxError)?;
+        let object_list: ObjectList =
+            serde_json::from_reader(self.file_provider.open_file("object.json")?)
+                .map_err(DecodingError::SerdeJsonError)?;
 
         let context = ProjectBuildContext {
             agi_version: self.config.agi_version.clone(),
@@ -266,5 +264,107 @@ impl<FP: FileProvider + WritableFileProvider + 'static> Project<FP> {
         output_project.write_object(&context.object_list)?;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::PathBuf};
+
+    use similar_asserts::assert_eq;
+
+    use crate::{object_list::ObjectList, project::Project};
+
+    /// Writes a project with sources but no directory or volume files.
+    fn write_source_only_project(root: &PathBuf) {
+        let _ = fs::remove_dir_all(root);
+        fs::create_dir_all(root.join("src/logic")).unwrap();
+        fs::create_dir_all(root.join("src/view")).unwrap();
+        fs::write(root.join("words.txt"), "0: a the\n1: anyword\n2: look").unwrap();
+        fs::write(
+            root.join("object.json"),
+            r#"{"objects":[{"name":"?","startingRoomNumber":0}],"maxAnimatedObjects":16}"#,
+        )
+        .unwrap();
+        fs::write(root.join("src/logic/0.agilogic"), "return();\n").unwrap();
+        fs::write(root.join("src/view/1.agiview"), [1, 2, 3, 4]).unwrap();
+    }
+
+    fn build_and_check(root: PathBuf) {
+        write_source_only_project(&root);
+
+        let result = Project::new(root.clone(), None).build();
+        assert!(result.is_ok(), "{}", result.err().unwrap());
+
+        let build = root.join("build");
+        for filename in [
+            "LOGDIR",
+            "PICDIR",
+            "SNDDIR",
+            "VIEWDIR",
+            "VOL.0",
+            "WORDS.TOK",
+            "OBJECT",
+        ] {
+            assert!(build.join(filename).is_file(), "missing {}", filename);
+            assert!(!root.join(filename).exists(), "{} outside build/", filename);
+        }
+        // LOGIC.0 has one entry, VIEW.1 has an empty slot followed by one entry
+        assert_eq!(fs::read(build.join("LOGDIR")).unwrap().len(), 3);
+        assert_eq!(fs::read(build.join("VIEWDIR")).unwrap().len(), 6);
+
+        let built = Project::new(build, None);
+        assert_eq!(built.decode_word_list().unwrap().words.is_empty(), false);
+        assert_eq!(
+            built.decode_object_list().unwrap(),
+            serde_json::from_str::<ObjectList>(
+                &fs::read_to_string(root.join("object.json")).unwrap()
+            )
+            .unwrap()
+        );
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn test_extract_with_relative_base_path() {
+        let root = PathBuf::from(format!(
+            "../../target/agikit-extract-relative-{}",
+            std::process::id()
+        ));
+        write_source_only_project(&root);
+        Project::new(root.clone(), None).build().ok().unwrap();
+
+        let output = root.join("extracted");
+        for dir in ["src/logic", "src/view"] {
+            fs::create_dir_all(output.join(dir)).unwrap();
+        }
+        let mut output_project = Project::new(output.clone(), None);
+        Project::new(root.join("build"), None)
+            .extract(&mut output_project, None)
+            .ok()
+            .unwrap();
+
+        for filename in ["words.txt", "object.json", "agikit-project.json"] {
+            assert!(output.join(filename).is_file(), "missing {}", filename);
+        }
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn test_build_source_only_project() {
+        build_and_check(
+            std::env::temp_dir().join(format!("agikit-build-absolute-{}", std::process::id())),
+        );
+    }
+
+    #[test]
+    fn test_build_with_relative_base_path() {
+        // cargo runs tests from the package directory
+        build_and_check(PathBuf::from(format!(
+            "../../target/agikit-build-relative-{}",
+            std::process::id()
+        )));
     }
 }
