@@ -219,7 +219,7 @@ impl Generator {
     }
 
     fn block(&mut self, depth: usize) -> Vec<Statement> {
-        let length = 1 + self.below(3);
+        let length = self.below(4);
         let mut statements = vec![];
         for _ in 0..length {
             if self.below(5) == 0 {

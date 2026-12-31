@@ -540,6 +540,39 @@ mod tests {
     }
 
     #[test]
+    fn compiles_less_or_equal_and_greater_or_equal() {
+        let uriquest = uriquest();
+        for (condition, expected) in [
+            ("v1 <= 5", ["lessn", "equaln"]),
+            ("v1 >= v2", ["greaterv", "equalv"]),
+            ("5 <= v1", ["greatern", "equaln"]),
+        ] {
+            let (compiled, _diagnostics) = compile_logic_script(
+                &format!("if ({condition}) {{}}\nreturn();\n"),
+                "src/logic/0.agilogic",
+                &uriquest.decode_word_list().unwrap(),
+                &uriquest.decode_object_list().unwrap(),
+                &uriquest.config.agi_version,
+                &uriquest,
+            )
+            .unwrap();
+
+            let LogicInstruction::Condition(instruction) = &compiled.instructions[0] else {
+                panic!("expected a condition");
+            };
+            let LogicConditionClause::Or(clause) = &instruction.clauses[0] else {
+                panic!("expected an or clause");
+            };
+            let names = clause
+                .or_tests
+                .iter()
+                .map(|test| test.test_command.name.as_str())
+                .collect::<Vec<_>>();
+            assert_eq!(names, expected, "{condition}");
+        }
+    }
+
+    #[test]
     fn compiles_words_missing_from_the_word_list() {
         let uriquest = uriquest();
         let (compiled, _diagnostics) = compile_logic_script(
