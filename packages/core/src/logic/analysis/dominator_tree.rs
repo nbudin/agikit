@@ -5,7 +5,9 @@ use petgraph::{
     csr::{DefaultIx, IndexType},
     graph::NodeIndex,
     prelude::{EdgeIndex, StableDiGraph, StableGraph},
-    visit::{Dfs, EdgeRef, GraphBase, IntoEdgesDirected, IntoNeighbors, NodeCount, VisitMap, Visitable},
+    visit::{
+        Dfs, EdgeRef, GraphBase, IntoEdgesDirected, IntoNeighbors, NodeCount, VisitMap, Visitable,
+    },
 };
 
 use crate::logic::analysis::{
@@ -296,9 +298,8 @@ impl<Ix: IndexType> DominatorTree<Ix> {
     }
 
     pub fn immediate_dominator(&self, node_index: NodeIndex<Ix>) -> Option<NodeIndex<Ix>> {
-        let node_index = self
-            .reference_node_id_for_source_node_id(node_index)
-            .unwrap();
+        // nodes that can't be reached from the root aren't in the tree
+        let node_index = self.reference_node_id_for_source_node_id(node_index)?;
         let mut incoming_edges = self.graph.edges_directed(node_index, Direction::Incoming);
         let idom = incoming_edges
             .next()
@@ -498,12 +499,12 @@ impl<Ix: IndexType> SemiNCASpanningTree<Ix> {
             for inward_edge in graph.edges_directed(node, Direction::Incoming) {
                 let predecessor_index = inward_edge.source();
                 let node_dfs_num = self.spanning_tree_node_info[&node].dfs_num;
-                if self
+                // a predecessor that can't be reached from the root has no say in dominance
+                if !self
                     .spanning_tree_node_info
-                    .get(&predecessor_index)
-                    .is_none()
+                    .contains_key(&predecessor_index)
                 {
-                    panic!("No node for {:?}", predecessor_index);
+                    continue;
                 }
                 let predecessor_dfs_num = self.spanning_tree_node_info[&predecessor_index].dfs_num;
 

@@ -1,9 +1,10 @@
 use std::{collections::HashMap, fmt::Display};
 
 use petgraph::{
+    Direction,
     graph::NodeIndex,
     prelude::StableDiGraph,
-    visit::{Control, Dfs, DfsEvent},
+    visit::{Dfs, EdgeRef, IntoEdgeReferences},
 };
 
 use crate::{
@@ -461,6 +462,80 @@ impl LogicScriptASTGenerator {
         Ok(node.map(|node| self.add_ast_node(node, statement_node_id)))
     }
 
+    /// The statement that runs after `statement_node_id` completes: the next one in its block,
+    /// or else whatever follows the enclosing if statement.
+    fn following_statement(
+        graph: &StableDiGraph<LogicScriptPrimitiveStatement, LogicScriptStatementGraphEdge>,
+        statement_node_id: NodeIndex,
+    ) -> Option<NodeIndex> {
+        let neighbor = |node_id, direction, edge_types: &[LogicScriptStatementGraphEdge]| {
+            graph
+                .edges_directed(node_id, direction)
+                .find(|edge| edge_types.contains(edge.weight()))
+                .map(|edge| match direction {
+                    Direction::Outgoing => edge.target(),
+                    Direction::Incoming => edge.source(),
+                })
+        };
+
+        let mut current = statement_node_id;
+        loop {
+            if let Some(next) = neighbor(
+                current,
+                Direction::Outgoing,
+                &[LogicScriptStatementGraphEdge::Next],
+            ) {
+                return Some(next);
+            }
+
+            // go back to the first statement of this block, then up to its if statement
+            while let Some(previous) = neighbor(
+                current,
+                Direction::Incoming,
+                &[LogicScriptStatementGraphEdge::Next],
+            ) {
+                current = previous;
+            }
+            current = neighbor(
+                current,
+                Direction::Incoming,
+                &[
+                    LogicScriptStatementGraphEdge::IfThen,
+                    LogicScriptStatementGraphEdge::IfElse,
+                ],
+            )?;
+        }
+    }
+
+    fn add_fallthrough_branches(
+        &mut self,
+        graph: &StableDiGraph<LogicScriptPrimitiveStatement, LogicScriptStatementGraphEdge>,
+    ) {
+        for (statement_node_id, ast_node_id) in &self.ast_node_id_by_statement_node_id {
+            if !matches!(self.ast_graph[*ast_node_id], LogicASTNode::If(_)) {
+                continue;
+            }
+            let Some(following_ast_node_id) = Self::following_statement(graph, *statement_node_id)
+                .and_then(|id| self.ast_node_id_by_statement_node_id.get(&id))
+            else {
+                continue;
+            };
+
+            for (statement_edge, ast_edge) in [
+                (LogicScriptStatementGraphEdge::IfThen, LogicASTEdge::IfThen),
+                (LogicScriptStatementGraphEdge::IfElse, LogicASTEdge::IfElse),
+            ] {
+                if graph
+                    .edges(*statement_node_id)
+                    .all(|edge| *edge.weight() != statement_edge)
+                {
+                    self.ast_graph
+                        .add_edge(*ast_node_id, *following_ast_node_id, ast_edge);
+                }
+            }
+        }
+    }
+
     pub fn generate(
         mut self,
     ) -> Result<(LogicAST, NodeLabelMap, LogicMessages), ASTGenerationError> {
@@ -473,76 +548,29 @@ impl LogicScriptASTGenerator {
             self.generate_ast_for_statement(statement_node_id, &agi_version)?;
         }
 
-        // pass 2: connect nodes
-        let result =
-            petgraph::visit::depth_first_search(&graph, [self.statement_graph.root_id], |event| {
-                let mut handle_event = || match event {
-                    DfsEvent::TreeEdge(from_statement_id, to_statement_id) => {
-                        let from_ast_node_id = self
-                            .ast_node_id_by_statement_node_id
-                            .get(&from_statement_id)
-                            .copied()
-                            .unwrap();
-                        let to_ast_node_id = self
-                            .ast_node_id_by_statement_node_id
-                            .get(&to_statement_id)
-                            .copied()
-                            .unwrap();
-
-                        for edge in self
-                            .statement_graph
-                            .graph
-                            .edges_connecting(from_statement_id, to_statement_id)
-                        {
-                            match edge.weight() {
-                                LogicScriptStatementGraphEdge::Next => {
-                                    self.ast_graph.add_edge(
-                                        from_ast_node_id,
-                                        to_ast_node_id,
-                                        LogicASTEdge::CommandToNext,
-                                    );
-                                }
-                                LogicScriptStatementGraphEdge::GotoTarget => {
-                                    // This will be handled in the resolve gotos pass after this
-                                }
-                                LogicScriptStatementGraphEdge::IfThen => {
-                                    self.ast_graph.add_edge(
-                                        from_ast_node_id,
-                                        to_ast_node_id,
-                                        LogicASTEdge::IfThen,
-                                    );
-                                }
-                                LogicScriptStatementGraphEdge::IfElse => {
-                                    self.ast_graph.add_edge(
-                                        from_ast_node_id,
-                                        to_ast_node_id,
-                                        LogicASTEdge::IfElse,
-                                    );
-                                }
-                                LogicScriptStatementGraphEdge::BlockExit => {
-                                    self.ast_graph.add_edge(
-                                        from_ast_node_id,
-                                        to_ast_node_id,
-                                        LogicASTEdge::CommandToNext,
-                                    );
-                                }
-                            }
-                        }
-
-                        Ok(())
-                    }
-                    _ => Ok(()),
-                };
-
-                match handle_event() {
-                    Ok(_) => Control::Continue,
-                    Err(error) => Control::Break(error),
+        // pass 2: connect nodes. Every edge matters here, not only those in a spanning tree, because
+        // several branches can continue to the same statement.
+        for edge in graph.edge_references() {
+            let (Some(from_ast_node_id), Some(to_ast_node_id)) = (
+                self.ast_node_id_by_statement_node_id.get(&edge.source()),
+                self.ast_node_id_by_statement_node_id.get(&edge.target()),
+            ) else {
+                continue;
+            };
+            let ast_edge = match edge.weight() {
+                LogicScriptStatementGraphEdge::Next | LogicScriptStatementGraphEdge::BlockExit => {
+                    LogicASTEdge::CommandToNext
                 }
-            });
-
-        if let Control::Break(error) = result {
-            return Err(error);
+                LogicScriptStatementGraphEdge::IfThen => LogicASTEdge::IfThen,
+                LogicScriptStatementGraphEdge::IfElse => LogicASTEdge::IfElse,
+                // handled in the resolve gotos pass after this
+                LogicScriptStatementGraphEdge::GotoTarget => continue,
+            };
+            self.ast_graph
+                .add_edge(*from_ast_node_id, *to_ast_node_id, ast_edge);
         }
+
+        self.add_fallthrough_branches(&graph);
 
         // pass 3: resolve gotos
         for unresolved_goto in self.unresolved_gotos {
