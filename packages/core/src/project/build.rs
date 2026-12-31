@@ -171,8 +171,12 @@ impl ProjectBuildResourceInput {
                 path,
             } => {
                 info!("Compiling {}", path);
-                let picture: Picture = serde_json::from_reader(file_provider.open_file(&path)?)
-                    .map_err(DecodingError::SerdeJsonError)?;
+                let mut source = Vec::new();
+                file_provider.open_file(&path)?.read_to_end(&mut source)?;
+                let picture = Picture::from_source(
+                    &source,
+                    context.agi_version.major == AGIMajorVersion::AGI3,
+                )?;
                 Ok(EncodedResource {
                     resource_type: ResourceType::PIC,
                     resource_number: *resource_number,

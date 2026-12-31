@@ -174,6 +174,8 @@ impl EncodeBitstream<'_> for Picture {
         }
 
         out.write::<8, u8>(PictureCommandOpcode::End.into())?;
+        // compressed color numbers can leave a partial byte, which would otherwise be lost
+        out.byte_align()?;
 
         Ok(())
     }
