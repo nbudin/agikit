@@ -263,12 +263,17 @@ impl<FP: FileProvider + WritableFileProvider + 'static> Project<FP> {
         // Paths given to the file provider are relative to the project root
         self.file_provider.create_dir_all("build")?;
 
-        let word_list =
-            words_txt::parse_word_list(self.file_provider.read_file_utf8("words.txt")?.as_str())
-                .map_err(DecodingError::WordListSyntaxError)?;
-        let object_list: ObjectList =
-            serde_json::from_reader(self.file_provider.open_file("object.json")?)
-                .map_err(DecodingError::SerdeJsonError)?;
+        let word_list = words_txt::parse_word_list(
+            self.file_provider
+                .read_file_utf8(&self.source_file("words.txt"))?
+                .as_str(),
+        )
+        .map_err(DecodingError::WordListSyntaxError)?;
+        let object_list: ObjectList = serde_json::from_reader(
+            self.file_provider
+                .open_file(&self.source_file("object.json"))?,
+        )
+        .map_err(DecodingError::SerdeJsonError)?;
 
         let context = ProjectBuildContext {
             agi_version: self.config.agi_version.clone(),
@@ -364,6 +369,29 @@ mod tests {
             )
             .unwrap()
         );
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn test_build_project_laid_out_by_the_typescript_version() {
+        let root = std::env::temp_dir().join(format!("agikit-build-ts-{}", std::process::id()));
+        write_source_only_project(&root);
+        for filename in ["words.txt", "object.json"] {
+            fs::rename(root.join(filename), root.join("src").join(filename)).unwrap();
+        }
+        fs::write(
+            root.join("agikit-project.json"),
+            r#"{"agiVersion": {"major": 2, "minor": 915}}"#,
+        )
+        .unwrap();
+
+        let project = Project::new(root.clone(), None);
+        assert!(project.word_list_source_path().ends_with("src/words.txt"));
+        let result = project.build();
+        assert!(result.is_ok(), "{}", result.err().unwrap());
+        assert!(root.join("build/WORDS.TOK").is_file());
+        assert!(root.join("build/OBJECT").is_file());
 
         fs::remove_dir_all(root).unwrap();
     }
