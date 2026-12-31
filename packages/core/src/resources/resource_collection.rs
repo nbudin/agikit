@@ -187,12 +187,11 @@ mod tests {
 
 #[cfg(feature = "js")]
 pub mod js {
-    use std::path::Path;
-
     use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 
     use crate::{
         buffer::Buffer,
+        resources::js_file_provider::{JsFileProvider, JsFileSystem},
         resources::{
             ResourceNumber, ResourceType,
             dirs::DirEntry,
@@ -221,10 +220,11 @@ pub mod js {
 
     #[wasm_bindgen(js_name = "readV2Resource")]
     pub fn js_read_v2_resource(
+        #[wasm_bindgen(js_name = "fileSystem")] file_system: &JsFileSystem,
         #[wasm_bindgen(js_name = "basePath")] base_path: String,
         #[wasm_bindgen(js_name = "dirEntry")] dir_entry: DirEntry,
     ) -> Result<JSReadResourceResult, JsValue> {
-        let data = read_v2_resource(&Path::new(&base_path).to_path_buf(), &dir_entry)
+        let data = read_v2_resource(&JsFileProvider::new(file_system, &base_path), &dir_entry)
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
         let is_compressed = data.is_compressed;
         let data_buffer = Buffer::from(data.data);
@@ -238,12 +238,17 @@ pub mod js {
 
     #[wasm_bindgen(js_name = "readV3Resource")]
     pub fn js_read_v3_resource(
+        #[wasm_bindgen(js_name = "fileSystem")] file_system: &JsFileSystem,
         #[wasm_bindgen(js_name = "basePath")] base_path: String,
         #[wasm_bindgen(js_name = "dirEntry")] dir_entry: DirEntry,
         #[wasm_bindgen(js_name = "gameId")] game_id: String,
     ) -> Result<JSReadResourceResult, JsValue> {
-        let data = read_v3_resource(&Path::new(&base_path).to_path_buf(), &dir_entry, &game_id)
-            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let data = read_v3_resource(
+            &JsFileProvider::new(file_system, &base_path),
+            &dir_entry,
+            &game_id,
+        )
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
         let is_compressed = data.is_compressed;
         let data_buffer = Buffer::from(data.data);
         Ok(JSReadResourceResult {

@@ -53,7 +53,7 @@ export function buildTaskProvider(
           'agikit',
           new vscode.CustomExecution(async (_resolvedDefinition) => {
             const logger = new PseudoterminalLogger();
-            const builder = new ProjectBuilder(new Project(workspaceFolder.uri.fsPath), logger);
+            const builder = new ProjectBuilder(new Project(fs, workspaceFolder.uri.fsPath), logger);
 
             logger.openEmitter.event(() => {
               logger.log(`Starting builder for ${builder.project.basePath}`);

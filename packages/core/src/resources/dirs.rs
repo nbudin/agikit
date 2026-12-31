@@ -325,6 +325,7 @@ pub mod js {
         agi_version::AGIVersion,
         buffer::Buffer,
         project::{Project, ProjectConfig},
+        resources::js_file_provider::{JsFileProvider, JsFileSystem},
         resources::{
             ResourceNumber, ResourceType,
             decode::{Decode, DecodingError},
@@ -494,8 +495,11 @@ export function readV2Dir(path: string, resourceType: ResourceType): (DirEntry |
     }
 
     #[wasm_bindgen(js_name = "readV2ResourceDirs", skip_typescript)]
-    pub fn js_read_v2_resource_dirs(game_path: &str) -> Result<JsResourceDir, JsValue> {
-        let path = PathBuf::from(game_path);
+    pub fn js_read_v2_resource_dirs(
+        file_system: &JsFileSystem,
+        game_path: &str,
+    ) -> Result<JsResourceDir, JsValue> {
+        let path = JsFileProvider::new(file_system, game_path);
         let dirs = ResourceDirs::read(ResourceDirDecodeOptions::AGI2 {
             file_provider: path,
         })
@@ -506,10 +510,11 @@ export function readV2Dir(path: string, resourceType: ResourceType): (DirEntry |
 
     #[wasm_bindgen(js_name = "readV3ResourceDirs", skip_typescript)]
     pub fn js_read_v3_resource_dirs(
+        file_system: &JsFileSystem,
         game_path: &str,
         game_id: &str,
     ) -> Result<JsResourceDir, JsValue> {
-        let path = PathBuf::from(game_path);
+        let path = JsFileProvider::new(file_system, game_path);
         let dirs = ResourceDirs::read(ResourceDirDecodeOptions::AGI3 {
             file_provider: path,
             game_id: game_id.to_string(),
@@ -522,8 +527,8 @@ export function readV2Dir(path: string, resourceType: ResourceType): (DirEntry |
     #[wasm_bindgen(typescript_custom_section)]
     const READ_RESOURCE_DIRS_APPEND_CONTENT: &'static str = r#"
 export type ResourceDir = Record<ResourceType, (DirEntry | undefined)[]>;
-export function readV2ResourceDirs(gamePath: string): ResourceDir;
-export function readV3ResourceDir(gamePath: string, gameId: string): ResourceDir;
+export function readV2ResourceDirs(fileSystem: FileSystem, gamePath: string): ResourceDir;
+export function readV3ResourceDirs(fileSystem: FileSystem, gamePath: string, gameId: string): ResourceDir;
 "#;
 
     #[wasm_bindgen(skip_typescript)]
