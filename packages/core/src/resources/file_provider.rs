@@ -2,16 +2,13 @@
 use std::io::Cursor;
 use std::{
     fs,
-    io::{self, Read, Seek, Write},
+    io::{self, Read, Seek},
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 pub trait ReadSeek: Read + Seek {}
 impl<T> ReadSeek for T where T: Read + Seek {}
-
-pub trait WriteSeek: Write + Seek {}
-impl<T> WriteSeek for T where T: Write + Seek {}
 
 pub trait FileProvider {
     fn base_path(&self) -> String;
@@ -36,7 +33,8 @@ pub trait FileProvider {
 }
 
 pub trait WritableFileProvider {
-    fn create_file<'a>(&'a self, path: &str) -> Result<Box<dyn WriteSeek + 'a>, io::Error>;
+    /// Writes a whole file, replacing any that is there
+    fn write_file(&self, path: &str, data: &[u8]) -> Result<(), io::Error>;
     fn create_dir_all(&self, path: &str) -> Result<(), io::Error>;
 }
 
@@ -72,9 +70,8 @@ impl FileProvider for PathBuf {
 }
 
 impl WritableFileProvider for PathBuf {
-    fn create_file<'a>(&'a self, path: &str) -> Result<Box<dyn WriteSeek + 'a>, io::Error> {
-        let full_path = self.join(path);
-        fs::File::create(full_path).map(|f| Box::new(f) as Box<dyn WriteSeek>)
+    fn write_file(&self, path: &str, data: &[u8]) -> Result<(), io::Error> {
+        fs::write(self.join(path), data)
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), io::Error> {
@@ -102,8 +99,8 @@ impl FileProvider for Box<dyn FileProvider> {
 }
 
 impl WritableFileProvider for Box<dyn WritableFileProvider> {
-    fn create_file<'a>(&'a self, path: &str) -> Result<Box<dyn WriteSeek + 'a>, io::Error> {
-        self.as_ref().create_file(path)
+    fn write_file(&self, path: &str, data: &[u8]) -> Result<(), io::Error> {
+        self.as_ref().write_file(path, data)
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), io::Error> {
@@ -130,8 +127,8 @@ impl FileProvider for Arc<dyn FileProvider> {
 }
 
 impl WritableFileProvider for Arc<dyn WritableFileProvider> {
-    fn create_file<'a>(&'a self, path: &str) -> Result<Box<dyn WriteSeek + 'a>, io::Error> {
-        self.as_ref().create_file(path)
+    fn write_file(&self, path: &str, data: &[u8]) -> Result<(), io::Error> {
+        self.as_ref().write_file(path, data)
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), io::Error> {
@@ -158,8 +155,8 @@ impl<FP: FileProvider> FileProvider for Arc<FP> {
 }
 
 impl<FP: WritableFileProvider> WritableFileProvider for Arc<FP> {
-    fn create_file<'a>(&'a self, path: &str) -> Result<Box<dyn WriteSeek + 'a>, io::Error> {
-        self.as_ref().create_file(path)
+    fn write_file(&self, path: &str, data: &[u8]) -> Result<(), io::Error> {
+        self.as_ref().write_file(path, data)
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), io::Error> {

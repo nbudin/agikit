@@ -6,6 +6,8 @@ pub mod decode;
 pub mod dirs;
 pub mod encode;
 pub mod file_provider;
+#[cfg(feature = "js")]
+pub mod js_file_provider;
 pub mod pack;
 pub mod resource_collection;
 

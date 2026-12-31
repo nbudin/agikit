@@ -1,4 +1,9 @@
-use std::{collections::HashSet, fmt::Display, path::Path};
+use std::{
+    collections::HashSet,
+    fmt::Display,
+    io::{Cursor, Write},
+    path::Path,
+};
 
 use log::{info, warn};
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -171,15 +176,15 @@ impl<IFP: FileProvider> Project<IFP> {
 
         info!("Extracting WORDS.TOK");
         let word_list = WordList::decode(&mut self.open_file("WORDS.TOK")?, ())?;
-        output_project
-            .create_file("words.txt")?
-            .write(export_words(&word_list).as_bytes())?;
+        output_project.create_dir_all(".")?;
+        output_project.write_file("words.txt", export_words(&word_list).as_bytes())?;
 
         info!("Extracting OBJECT");
         let object_list = ObjectList::decode(&mut self.open_file("OBJECT")?, ())?;
-        output_project
-            .create_file("object.json")?
-            .write(serde_json::to_string_pretty(&object_list)?.as_bytes())?;
+        output_project.write_file(
+            "object.json",
+            serde_json::to_string_pretty(&object_list)?.as_bytes(),
+        )?;
 
         for resource_type in &[
             ResourceType::LOGIC,
@@ -217,8 +222,10 @@ impl<IFP: FileProvider> Project<IFP> {
         }
 
         info!("Writing project config");
-        let config_file = output_project.create_file("agikit-project.json")?;
-        serde_json::to_writer_pretty(config_file, &output_project.config)?;
+        output_project.write_file(
+            "agikit-project.json",
+            serde_json::to_string_pretty(&output_project.config)?.as_bytes(),
+        )?;
 
         Ok(())
     }
@@ -239,7 +246,10 @@ impl<IFP: FileProvider> Project<IFP> {
             ))
             .to_string_lossy()
             .to_string();
-        let mut output_file = output_project.create_file(&dest_path)?;
+        output_project.create_dir_all(&dest_dir.to_string_lossy())?;
+        // a resource that fails to decode is left as an empty file
+        output_project.write_file(&dest_path, &[])?;
+        let mut output_file = Cursor::new(Vec::new());
 
         match dir_entry.resource_type {
             ResourceType::LOGIC => {
@@ -247,13 +257,13 @@ impl<IFP: FileProvider> Project<IFP> {
 
                 if options.decompiler_debug {
                     let asm = generate_logic_asm(&logic, word_list, &[])?;
-                    let mut asm_file = output_project.create_file(
+                    output_project.write_file(
                         &dest_dir
                             .join(format!("{}.agiasm", dir_entry.resource_number))
                             .to_string_lossy()
                             .to_string(),
+                        format_args!("{}", asm).to_string().as_bytes(),
                     )?;
-                    asm_file.write_fmt(format_args!("{}", asm))?;
                 }
 
                 let context =
@@ -261,34 +271,35 @@ impl<IFP: FileProvider> Project<IFP> {
 
                 #[cfg(feature = "dot")]
                 if options.decompiler_debug {
-                    let mut bbg_file = output_project.create_file(
+                    output_project.write_file(
                         &dest_dir
                             .join(format!("{}.basicBlockGraph.dot", dir_entry.resource_number))
                             .to_string_lossy()
                             .to_string(),
+                        format_args!("{}", context.basic_block_graph.to_dot(&context.asm_context))
+                            .to_string()
+                            .as_bytes(),
                     )?;
-                    bbg_file.write_fmt(format_args!(
-                        "{}",
-                        context.basic_block_graph.to_dot(&context.asm_context)
-                    ))?;
 
-                    let mut dominator_file = output_project.create_file(
+                    output_project.write_file(
                         &dest_dir
                             .join(format!("{}.dominatorTree.dot", dir_entry.resource_number))
                             .to_string_lossy()
                             .to_string(),
-                    )?;
-                    dominator_file.write_fmt(format_args!(
-                        "{}",
-                        context.domination_analysis.dominators_to_dot(
-                            &context.basic_block_graph.graph,
-                            &|node_id, node_weight| {
-                                node_weight.node_attrs(&context.asm_context, node_id)
-                            }
+                        format_args!(
+                            "{}",
+                            context.domination_analysis.dominators_to_dot(
+                                &context.basic_block_graph.graph,
+                                &|node_id, node_weight| {
+                                    node_weight.node_attrs(&context.asm_context, node_id)
+                                }
+                            )
                         )
-                    ))?;
+                        .to_string()
+                        .as_bytes(),
+                    )?;
 
-                    let mut post_dominator_file = output_project.create_file(
+                    output_project.write_file(
                         &dest_dir
                             .join(format!(
                                 "{}.postDominatorTree.dot",
@@ -296,16 +307,18 @@ impl<IFP: FileProvider> Project<IFP> {
                             ))
                             .to_string_lossy()
                             .to_string(),
-                    )?;
-                    post_dominator_file.write_fmt(format_args!(
-                        "{}",
-                        context.domination_analysis.post_dominators_to_dot(
-                            &context.basic_block_graph.graph,
-                            &|node_id, node_weight| {
-                                node_weight.node_attrs(&context.asm_context, node_id)
-                            }
+                        format_args!(
+                            "{}",
+                            context.domination_analysis.post_dominators_to_dot(
+                                &context.basic_block_graph.graph,
+                                &|node_id, node_weight| {
+                                    node_weight.node_attrs(&context.asm_context, node_id)
+                                }
+                            )
                         )
-                    ))?;
+                        .to_string()
+                        .as_bytes(),
+                    )?;
                 }
 
                 let generator = LogicScriptProgramGenerator::new(&context);
@@ -314,17 +327,19 @@ impl<IFP: FileProvider> Project<IFP> {
             }
             ResourceType::PIC => {
                 let pic = self.decode_picture(dir_entry.resource_number)?;
-                serde_json::to_writer_pretty(output_file, &pic)?;
+                serde_json::to_writer_pretty(&mut output_file, &pic)?;
             }
             ResourceType::VIEW => {
                 let view = self.decode_view(dir_entry.resource_number)?;
-                view.encode(output_file, ())?;
+                view.encode(&mut output_file, ())?;
             }
             ResourceType::SOUND => {
                 let sound = self.decode_ibmpcjr_sound(dir_entry.resource_number)?;
-                sound.encode(output_file, ())?;
+                sound.encode(&mut output_file, ())?;
             }
         }
+
+        output_project.write_file(&dest_path, output_file.get_ref())?;
 
         Ok(())
     }

@@ -19,7 +19,7 @@ use crate::{
         decode::{Decode, DecodingError},
         dirs::{ResourceDirDecodeOptions, ResourceDirs},
         encode::{Encode, EncodingError},
-        file_provider::{FileProvider, ReadSeek, WritableFileProvider, WriteSeek},
+        file_provider::{FileProvider, ReadSeek, WritableFileProvider},
         pack::{
             EncodedResourceVolumeCollection, ExplicitVolumeSpecification,
             ExplicitVolumeSpecificationFileSection,
@@ -191,12 +191,12 @@ impl<FP: FileProvider> Project<FP> {
     pub fn read_explicit_volume_config(
         &self,
     ) -> Result<Vec<ExplicitVolumeSpecification>, DecodingError> {
-        let path = self.explicit_volume_config_path();
-        if !Path::new(&path).exists() {
+        let path = self.source_file("resourceVolumes.json");
+        if !self.file_provider.exists(&path) {
             return Ok(Vec::new());
         }
 
-        let json = std::fs::read_to_string(&path)?;
+        let json = self.file_provider.read_file_utf8(&path)?;
         let sections: Vec<ExplicitVolumeSpecificationFileSection> = serde_json::from_str(&json)?;
         Ok(sections.into_iter().map(Into::into).collect())
     }
@@ -260,36 +260,26 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
             ("VIEWDIR", ResourceType::VIEW),
         ] {
             info!("Writing {}", filename);
-            let out = self.file_provider.create_file(
-                Path::new("build")
-                    .join(filename)
-                    .as_os_str()
-                    .to_str()
-                    .unwrap(),
-            )?;
+            let mut out = Cursor::new(Vec::new());
             self.resource_collection
                 .lock()
                 .unwrap()
                 .dirs
-                .encode_v2_dir(out, resource_type)?;
+                .encode_v2_dir(&mut out, resource_type)?;
+            self.write_build_file(filename, out.get_ref())?;
         }
 
         Ok(())
     }
 
     pub fn write_v3_dir_file(&self) -> Result<(), EncodingError> {
-        let out = self.file_provider.create_file(
-            Path::new("build")
-                .join(format!("{}DIR", self.config.game_id).as_str())
-                .as_os_str()
-                .to_str()
-                .unwrap(),
-        )?;
+        let mut out = Cursor::new(Vec::new());
         self.resource_collection
             .lock()
             .unwrap()
             .dirs
-            .encode_v3_dir(out)?;
+            .encode_v3_dir(&mut out)?;
+        self.write_build_file(&format!("{}DIR", self.config.game_id), out.get_ref())?;
         Ok(())
     }
 
@@ -301,26 +291,16 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
     }
 
     pub fn write_object(&self, object_list: &ObjectList) -> Result<(), EncodingError> {
-        let out = self.file_provider.create_file(
-            Path::new("build")
-                .join("OBJECT")
-                .as_os_str()
-                .to_str()
-                .unwrap(),
-        )?;
-        object_list.encode(out, ())?;
+        let mut out = Cursor::new(Vec::new());
+        object_list.encode(&mut out, ())?;
+        self.write_build_file("OBJECT", out.get_ref())?;
         Ok(())
     }
 
     pub fn write_words_tok(&self, word_list: &WordList) -> Result<(), EncodingError> {
-        let out = self.file_provider.create_file(
-            Path::new("build")
-                .join("WORDS.TOK")
-                .as_os_str()
-                .to_str()
-                .unwrap(),
-        )?;
-        word_list.encode(out, ())?;
+        let mut out = Cursor::new(Vec::new());
+        word_list.encode(&mut out, ())?;
+        self.write_build_file("WORDS.TOK", out.get_ref())?;
         Ok(())
     }
 
@@ -334,17 +314,17 @@ impl<FP: FileProvider + WritableFileProvider> Project<FP> {
                 AGIMajorVersion::AGI3 => format!("{}VOL.{}", self.config.game_id, volume_number),
             };
             info!("Writing {}", filename);
-            let out = self.file_provider.create_file(
-                Path::new("build")
-                    .join(filename)
-                    .as_os_str()
-                    .to_str()
-                    .unwrap(),
-            )?;
-            volume.encode(out, ())?;
+            let mut out = Cursor::new(Vec::new());
+            volume.encode(&mut out, ())?;
+            self.write_build_file(&filename, out.get_ref())?;
         }
 
         Ok(())
+    }
+
+    fn write_build_file(&self, filename: &str, data: &[u8]) -> Result<(), std::io::Error> {
+        let path = Path::new("build").join(filename);
+        self.file_provider.write_file(&path.to_string_lossy(), data)
     }
 }
 
@@ -367,8 +347,8 @@ impl<FP: FileProvider> FileProvider for Project<FP> {
 }
 
 impl<FP: FileProvider + WritableFileProvider> WritableFileProvider for Project<FP> {
-    fn create_file<'a>(&'a self, path: &str) -> Result<Box<dyn WriteSeek + 'a>, std::io::Error> {
-        self.file_provider.create_file(path)
+    fn write_file(&self, path: &str, data: &[u8]) -> Result<(), std::io::Error> {
+        self.file_provider.write_file(path, data)
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), std::io::Error> {

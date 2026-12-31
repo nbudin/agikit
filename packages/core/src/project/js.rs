@@ -1,9 +1,4 @@
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-    str::FromStr,
-    sync::Arc,
-};
+use std::collections::HashMap;
 
 use super::Project;
 use crate::{
@@ -11,6 +6,7 @@ use crate::{
     project::{ProjectConfig, extract::ExtractConfig},
     resources::{
         file_provider::FileProvider,
+        js_file_provider::{JsFileProvider, JsFileSystem},
         pack::{
             EncodedResourceVolume, EncodedResourceVolumeCollection, ExplicitVolumeSpecification,
         },
@@ -21,13 +17,17 @@ use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 use web_sys::js_sys::Array;
 
 #[wasm_bindgen(js_name = "Project")]
-pub struct JsProject(Project<PathBuf>);
+pub struct JsProject(Project<JsFileProvider>);
 
 #[wasm_bindgen(js_class = "Project")]
 impl JsProject {
     #[wasm_bindgen(constructor)]
-    pub fn new(base_path: String, config: Option<ProjectConfig>) -> Self {
-        let file_provider = PathBuf::from_str(&base_path).unwrap();
+    pub fn new(
+        #[wasm_bindgen(js_name = "fileSystem")] file_system: &JsFileSystem,
+        #[wasm_bindgen(js_name = "basePath")] base_path: String,
+        config: Option<ProjectConfig>,
+    ) -> Self {
+        let file_provider = JsFileProvider::new(file_system, &base_path);
         Self(Project::new(file_provider, config))
     }
 
@@ -48,7 +48,9 @@ impl JsProject {
 
     #[wasm_bindgen(setter = "basePath")]
     pub fn set_base_path(&mut self, base_path: &str) {
-        self.0.file_provider = Arc::new(Path::new(base_path).to_path_buf());
+        // a new project, so that resources are read from the new location too
+        let file_provider = self.0.file_provider.with_base_path(base_path);
+        self.0 = Project::new(file_provider, Some(self.config()));
     }
 
     #[wasm_bindgen(getter = "projectConfigPath")]
@@ -93,8 +95,8 @@ impl JsProject {
         output_path: &str,
         options: Option<ExtractConfig>,
     ) -> Result<(), JsValue> {
-        let mut output_project =
-            Project::new(Path::new(output_path).to_path_buf(), Some(self.config()));
+        let file_provider = self.0.file_provider.with_base_path(output_path);
+        let mut output_project = Project::new(file_provider, Some(self.config()));
 
         self.0
             .extract(&mut output_project, options)
@@ -109,10 +111,13 @@ impl JsProject {
 }
 
 #[wasm_bindgen(js_name = "detectGame")]
-pub fn detect_game(path: String) -> JsProject {
-    let file_provider = PathBuf::from_str(&path).unwrap();
+pub fn detect_game(
+    #[wasm_bindgen(js_name = "fileSystem")] file_system: &JsFileSystem,
+    path: String,
+) -> JsProject {
+    let file_provider = || JsFileProvider::new(file_system, &path);
     JsProject(
-        Project::detect(file_provider.clone()).unwrap_or_else(|| Project::new(file_provider, None)),
+        Project::detect(file_provider()).unwrap_or_else(|| Project::new(file_provider(), None)),
     )
 }
 
@@ -153,11 +158,12 @@ fn volume_collection_from_js_resource_arrays(
 
 #[wasm_bindgen(js_name = "writeV2ResourceFiles")]
 pub fn write_v2_resource_files(
+    #[wasm_bindgen(js_name = "fileSystem")] file_system: &JsFileSystem,
     output_path: String,
     resource_volumes: Vec<JsValue>,
 ) -> Result<(), JsValue> {
     let project = Project::new(
-        PathBuf::from_str(&output_path).unwrap(),
+        JsFileProvider::new(file_system, &output_path),
         Some(ProjectConfig {
             agi_version: AGIVersion::default_v2(),
             game_id: "AGI".to_string(),
@@ -184,12 +190,13 @@ pub fn write_v2_resource_files(
 
 #[wasm_bindgen(js_name = "writeV3ResourceFiles")]
 pub fn write_v3_resource_files(
+    #[wasm_bindgen(js_name = "fileSystem")] file_system: &JsFileSystem,
     output_path: String,
     game_id: String,
     resource_volumes: Vec<JsValue>,
 ) -> Result<(), JsValue> {
     let project = Project::new(
-        PathBuf::from_str(&output_path).unwrap(),
+        JsFileProvider::new(file_system, &output_path),
         Some(ProjectConfig {
             agi_version: AGIVersion::default_v3(),
             game_id,

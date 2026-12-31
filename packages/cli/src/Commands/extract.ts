@@ -1,4 +1,5 @@
 import { detectGame, ExtractConfig, ProjectConfig } from '@agikit/core';
+import fs from 'fs';
 import { CLILogger } from '../CLILogger';
 
 export function extractGame(
@@ -7,11 +8,10 @@ export function extractGame(
   projectConfig?: ProjectConfig,
   options?: ExtractConfig,
 ): void {
-  const project = detectGame(srcDir);
+  const project = detectGame(fs, srcDir);
   if (projectConfig) {
     project.config = projectConfig;
   }
-  project.basePath = destRoot;
 
-  project.extract(srcDir, options);
+  project.extract(destRoot, options);
 }
