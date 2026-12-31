@@ -35,41 +35,21 @@ pub enum PrimitiveOrClause {
     NotTestCall(LogicTestCall<ParsedLogicArgument>),
 }
 
-impl PrimitiveOrClause {
-    pub fn concatenate_complex_or(clauses: &[PrimitiveAndClause]) -> Vec<PrimitiveOrClause> {
-        clauses
-            .iter()
-            .flat_map(|clause| match clause {
-                PrimitiveAndClause::Or(or_clauses) => Box::new(
-                    PrimitiveOrClause::concatenate_complex_or(
-                        or_clauses
-                            .iter()
-                            .cloned()
-                            .map(PrimitiveAndClause::from)
-                            .collect::<Vec<_>>()
-                            .as_slice(),
-                    )
-                    .into_iter(),
-                )
-                    as Box<dyn Iterator<Item = PrimitiveOrClause>>,
-                PrimitiveAndClause::TestCall(test_call) => Box::new(std::iter::once(
-                    PrimitiveOrClause::TestCall(test_call.clone()),
-                ))
-                    as Box<dyn Iterator<Item = PrimitiveOrClause>>,
-                PrimitiveAndClause::NotTestCall(test_call) => Box::new(std::iter::once(
-                    PrimitiveOrClause::NotTestCall(test_call.clone()),
-                ))
-                    as Box<dyn Iterator<Item = PrimitiveOrClause>>,
-            })
-            .collect()
-    }
-}
-
 #[derive(Debug, Clone)]
 pub enum PrimitiveAndClause {
     TestCall(LogicTestCall<ParsedLogicArgument>),
     NotTestCall(LogicTestCall<ParsedLogicArgument>),
     Or(Vec<PrimitiveOrClause>),
+}
+
+impl From<Vec<PrimitiveOrClause>> for PrimitiveAndClause {
+    fn from(mut clauses: Vec<PrimitiveOrClause>) -> Self {
+        if clauses.len() == 1 {
+            clauses.remove(0).into()
+        } else {
+            PrimitiveAndClause::Or(clauses)
+        }
+    }
 }
 
 impl From<PrimitiveOrClause> for PrimitiveAndClause {
@@ -169,40 +149,6 @@ impl PrimitiveAndClause {
                 })
             }
         }
-    }
-
-    pub fn concatenate_complex_and(
-        clauses: &[PrimitiveBooleanExpression],
-    ) -> Vec<PrimitiveAndClause> {
-        clauses
-            .iter()
-            .flat_map(|clause| match clause {
-                PrimitiveBooleanExpression::And(and_clauses) => Box::new(
-                    PrimitiveAndClause::concatenate_complex_and(
-                        and_clauses
-                            .iter()
-                            .cloned()
-                            .map(PrimitiveBooleanExpression::from)
-                            .collect::<Vec<_>>()
-                            .as_slice(),
-                    )
-                    .into_iter(),
-                )
-                    as Box<dyn Iterator<Item = PrimitiveAndClause>>,
-                PrimitiveBooleanExpression::TestCall(test_call) => Box::new(std::iter::once(
-                    PrimitiveAndClause::TestCall(test_call.clone()),
-                ))
-                    as Box<dyn Iterator<Item = PrimitiveAndClause>>,
-                PrimitiveBooleanExpression::NotTestCall(test_call) => Box::new(std::iter::once(
-                    PrimitiveAndClause::NotTestCall(test_call.clone()),
-                ))
-                    as Box<dyn Iterator<Item = PrimitiveAndClause>>,
-                PrimitiveBooleanExpression::Or(primitive_or_clauses) => Box::new(std::iter::once(
-                    PrimitiveAndClause::Or(primitive_or_clauses.clone()),
-                ))
-                    as Box<dyn Iterator<Item = PrimitiveAndClause>>,
-            })
-            .collect()
     }
 }
 
@@ -310,132 +256,6 @@ impl From<PrimitiveBooleanExpression> for BinaryExpression {
 }
 
 impl BinaryExpression {
-    pub fn try_to_irreducible_clause(&self) -> Option<PrimitiveOrClause> {
-        match self {
-            BinaryExpression::TestCall(test_call) => {
-                Some(PrimitiveOrClause::TestCall(test_call.clone()))
-            }
-            BinaryExpression::Not(expr) => match expr.as_ref() {
-                BinaryExpression::TestCall(test_call) => {
-                    Some(PrimitiveOrClause::NotTestCall(test_call.clone()))
-                }
-                BinaryExpression::Not(double_negative_expr) => {
-                    double_negative_expr.try_to_irreducible_clause()
-                }
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-
-    pub fn is_irreducible(&self) -> bool {
-        self.try_to_irreducible_clause().is_some()
-    }
-
-    pub fn try_distribute_or_over_and(&self) -> Option<PrimitiveBooleanExpression> {
-        let (other_clause, and_clause1, and_clause2) = match self {
-            BinaryExpression::Or(left, right) => match (left.as_ref(), right.as_ref()) {
-                (BinaryExpression::And(left_left, left_right), _) => {
-                    if let Some(left_left) = left_left.try_to_irreducible_clause()
-                        && let Some(left_right) = left_right.try_to_irreducible_clause()
-                        && let Some(right) = right.try_to_irreducible_clause()
-                    {
-                        (right, left_left, left_right)
-                    } else {
-                        return None;
-                    }
-                }
-                (_, BinaryExpression::And(right_left, right_right)) => {
-                    if let Some(left) = left.try_to_irreducible_clause()
-                        && let Some(right_left) = right_left.try_to_irreducible_clause()
-                        && let Some(right_right) = right_right.try_to_irreducible_clause()
-                    {
-                        (left, right_left, right_right)
-                    } else {
-                        return None;
-                    }
-                }
-                _ => return None,
-            },
-            _ => return None,
-        };
-
-        Some(PrimitiveBooleanExpression::And(vec![
-            PrimitiveAndClause::Or(vec![and_clause1, other_clause.clone()]),
-            PrimitiveAndClause::Or(vec![and_clause2, other_clause]),
-        ]))
-    }
-
-    pub fn try_concatenate_or(&self) -> Option<PrimitiveBooleanExpression> {
-        let (other_clause, or_clause1, or_clause2) = match self {
-            BinaryExpression::Or(left, right) => match (left.as_ref(), right.as_ref()) {
-                (BinaryExpression::Or(left_left, left_right), _) => {
-                    if let Some(left_left) = left_left.try_to_irreducible_clause()
-                        && let Some(left_right) = left_right.try_to_irreducible_clause()
-                        && let Some(right) = right.try_to_irreducible_clause()
-                    {
-                        (right, left_left, left_right)
-                    } else {
-                        return None;
-                    }
-                }
-                (_, BinaryExpression::Or(right_left, right_right)) => {
-                    if let Some(left) = left.try_to_irreducible_clause()
-                        && let Some(right_left) = right_left.try_to_irreducible_clause()
-                        && let Some(right_right) = right_right.try_to_irreducible_clause()
-                    {
-                        (left, right_left, right_right)
-                    } else {
-                        return None;
-                    }
-                }
-                _ => return None,
-            },
-            _ => return None,
-        };
-
-        Some(PrimitiveBooleanExpression::Or(vec![
-            or_clause1,
-            or_clause2,
-            other_clause,
-        ]))
-    }
-
-    pub fn try_concatenate_and(&self) -> Option<PrimitiveBooleanExpression> {
-        let (other_clause, and_clause1, and_clause2) = match self {
-            BinaryExpression::And(left, right) => match (left.as_ref(), right.as_ref()) {
-                (BinaryExpression::And(left_left, left_right), _) => {
-                    if let Some(left_left) = left_left.try_to_irreducible_clause()
-                        && let Some(left_right) = left_right.try_to_irreducible_clause()
-                        && let Some(right) = right.try_to_irreducible_clause()
-                    {
-                        (right, left_left, left_right)
-                    } else {
-                        return None;
-                    }
-                }
-                (_, BinaryExpression::And(right_left, right_right)) => {
-                    if let Some(left) = left.try_to_irreducible_clause()
-                        && let Some(right_left) = right_left.try_to_irreducible_clause()
-                        && let Some(right_right) = right_right.try_to_irreducible_clause()
-                    {
-                        (left, right_left, right_right)
-                    } else {
-                        return None;
-                    }
-                }
-                _ => return None,
-            },
-            _ => return None,
-        };
-
-        Some(PrimitiveBooleanExpression::And(vec![
-            and_clause1.into(),
-            and_clause2.into(),
-            other_clause.into(),
-        ]))
-    }
-
     pub fn try_from_logic_boolean_expression(
         expression: &LogicBooleanExpression<ParsedLogicArgument>,
         identifiers: &IdentifierMap,
@@ -499,127 +319,52 @@ impl BinaryExpression {
         })
     }
 
+    /// Converts to conjunctive normal form, the only shape AGI bytecode can express: an AND of
+    /// terms, each of which is either a single (possibly negated) test or an OR of them.
     pub fn to_primitive_boolean_expression(&self) -> PrimitiveBooleanExpression {
-        if let Some(primitive_or) = self.try_to_irreducible_clause() {
-            return PrimitiveBooleanExpression::from(primitive_or);
-        };
+        let mut clauses = self.to_cnf(false);
 
-        if let Some(distributed) = self.try_distribute_or_over_and() {
-            return distributed;
+        if clauses.len() > 1 {
+            return PrimitiveBooleanExpression::And(
+                clauses.into_iter().map(PrimitiveAndClause::from).collect(),
+            );
         }
 
-        if let Some(concatenated) = self.try_concatenate_or() {
-            return concatenated;
-        }
+        PrimitiveAndClause::from(clauses.remove(0)).into()
+    }
 
-        if let Some(concatenated) = self.try_concatenate_and() {
-            return concatenated;
-        }
-
-        match self {
-            BinaryExpression::Or(left, right) => {
-                if let Some(irreducible_left) = left.try_to_irreducible_clause()
-                    && let Some(irreducible_right) = right.try_to_irreducible_clause()
-                {
-                    return PrimitiveBooleanExpression::Or(vec![
-                        irreducible_left,
-                        irreducible_right,
-                    ]);
-                }
-
-                let simplified_left = left.to_primitive_boolean_expression();
-                let simplified_right = right.to_primitive_boolean_expression();
-
-                match (simplified_left, simplified_right) {
-                    (
-                        PrimitiveBooleanExpression::Or(or_clauses1),
-                        PrimitiveBooleanExpression::Or(or_clauses2),
-                    ) => PrimitiveBooleanExpression::Or(PrimitiveOrClause::concatenate_complex_or(
-                        or_clauses1
-                            .iter()
-                            .chain(or_clauses2.iter())
-                            .cloned()
-                            .map(PrimitiveAndClause::from)
-                            .collect::<Vec<_>>()
-                            .as_slice(),
-                    )),
-                    (
-                        PrimitiveBooleanExpression::And(and_clauses1),
-                        PrimitiveBooleanExpression::And(and_clauses2),
-                    ) => PrimitiveBooleanExpression::And(
-                        PrimitiveAndClause::concatenate_complex_and(
-                            and_clauses1
-                                .iter()
-                                .chain(and_clauses2.iter())
-                                .cloned()
-                                .map(PrimitiveBooleanExpression::from)
-                                .collect::<Vec<_>>()
-                                .as_slice(),
-                        ),
-                    ),
-                    (
-                        PrimitiveBooleanExpression::Or(or_clauses),
-                        PrimitiveBooleanExpression::And(and_clauses),
-                    )
-                    | (
-                        PrimitiveBooleanExpression::And(and_clauses),
-                        PrimitiveBooleanExpression::Or(or_clauses),
-                    ) => PrimitiveBooleanExpression::And(
-                        and_clauses
-                            .iter()
-                            .flat_map(|and_clause| {
-                                PrimitiveOrClause::concatenate_complex_or(
-                                    or_clauses
-                                        .iter()
-                                        .cloned()
-                                        .map(PrimitiveAndClause::from)
-                                        .chain(std::iter::once(and_clause.clone()))
-                                        .collect::<Vec<_>>()
-                                        .as_slice(),
-                                )
-                            })
-                            .map(PrimitiveAndClause::from)
-                            .collect(),
-                    ),
-                    _ => panic!("This should not be reachable"),
-                }
+    /// Returns the clauses that must all be true for this expression (or its negation, if
+    /// `negated`) to be true. Each clause is true if any of its tests is. Source order is kept,
+    /// because some tests (e.g. `said` and `have.key`) have side effects.
+    fn to_cnf(&self, negated: bool) -> Vec<Vec<PrimitiveOrClause>> {
+        match (self, negated) {
+            (BinaryExpression::TestCall(test_call), false) => {
+                vec![vec![PrimitiveOrClause::TestCall(test_call.clone())]]
             }
-            BinaryExpression::And(left, right) => {
-                if let Some(irreducible_left) = left.try_to_irreducible_clause()
-                    && let Some(irreducible_right) = right.try_to_irreducible_clause()
-                {
-                    return PrimitiveBooleanExpression::And(vec![
-                        irreducible_left.into(),
-                        irreducible_right.into(),
-                    ]);
-                }
-
-                let simplified_left = left.to_primitive_boolean_expression();
-                let simplified_right = right.to_primitive_boolean_expression();
-
-                PrimitiveBooleanExpression::And(PrimitiveAndClause::concatenate_complex_and(&[
-                    simplified_left,
-                    simplified_right,
-                ]))
+            (BinaryExpression::TestCall(test_call), true) => {
+                vec![vec![PrimitiveOrClause::NotTestCall(test_call.clone())]]
             }
-            BinaryExpression::Not(not_clause) => match not_clause.as_ref() {
-                BinaryExpression::And(left, right) => {
-                    let distributed = BinaryExpression::And(
-                        Box::new(BinaryExpression::Not(left.clone())),
-                        Box::new(BinaryExpression::Not(right.clone())),
-                    );
-                    distributed.to_primitive_boolean_expression()
-                }
-                BinaryExpression::Or(left, right) => {
-                    let distributed = BinaryExpression::Or(
-                        Box::new(BinaryExpression::Not(left.clone())),
-                        Box::new(BinaryExpression::Not(right.clone())),
-                    );
-                    distributed.to_primitive_boolean_expression()
-                }
-                _ => panic!("This should not be reachable"),
-            },
-            _ => panic!("This should not be reachable"),
+            (BinaryExpression::Not(inner), _) => inner.to_cnf(!negated),
+            // By De Morgan's laws, negating an OR gives an AND and vice versa
+            (BinaryExpression::And(left, right), false)
+            | (BinaryExpression::Or(left, right), true) => {
+                let mut clauses = left.to_cnf(negated);
+                clauses.extend(right.to_cnf(negated));
+                clauses
+            }
+            // OR distributes over AND: every left clause is combined with every right clause
+            (BinaryExpression::Or(left, right), false)
+            | (BinaryExpression::And(left, right), true) => {
+                let right_clauses = right.to_cnf(negated);
+                left.to_cnf(negated)
+                    .iter()
+                    .flat_map(|left_clause| {
+                        right_clauses.iter().map(|right_clause| {
+                            left_clause.iter().chain(right_clause).cloned().collect()
+                        })
+                    })
+                    .collect()
+            }
         }
     }
 }
@@ -674,5 +419,99 @@ impl ResolvedBinaryOperand {
                 }
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ATOMS: [&str; 3] = ["a", "b", "c"];
+
+    fn atom(name: &str) -> BinaryExpression {
+        BinaryExpression::TestCall(LogicTestCall {
+            test_name: name.to_string(),
+            argument_list: vec![],
+        })
+    }
+
+    /// Every expression that can be built by applying one level of operators to `inner`
+    fn expand(inner: &[BinaryExpression]) -> Vec<BinaryExpression> {
+        let mut expressions = inner.to_vec();
+        for left in inner {
+            expressions.push(BinaryExpression::Not(Box::new(left.clone())));
+            for right in inner {
+                let (left, right) = (Box::new(left.clone()), Box::new(right.clone()));
+                expressions.push(BinaryExpression::And(left.clone(), right.clone()));
+                expressions.push(BinaryExpression::Or(left, right));
+            }
+        }
+        expressions
+    }
+
+    fn atom_value(test_call: &LogicTestCall<ParsedLogicArgument>, assignment: u8) -> bool {
+        let index = ATOMS
+            .iter()
+            .position(|a| *a == test_call.test_name)
+            .unwrap();
+        assignment & (1 << index) != 0
+    }
+
+    fn evaluate(expression: &BinaryExpression, assignment: u8) -> bool {
+        match expression {
+            BinaryExpression::TestCall(test_call) => atom_value(test_call, assignment),
+            BinaryExpression::Not(inner) => !evaluate(inner, assignment),
+            BinaryExpression::And(l, r) => evaluate(l, assignment) && evaluate(r, assignment),
+            BinaryExpression::Or(l, r) => evaluate(l, assignment) || evaluate(r, assignment),
+        }
+    }
+
+    fn evaluate_primitive(expression: &PrimitiveBooleanExpression, assignment: u8) -> bool {
+        match expression {
+            PrimitiveBooleanExpression::TestCall(t) => atom_value(t, assignment),
+            PrimitiveBooleanExpression::NotTestCall(t) => !atom_value(t, assignment),
+            PrimitiveBooleanExpression::Or(clauses) => clauses
+                .iter()
+                .any(|c| evaluate_primitive(&c.clone().into(), assignment)),
+            PrimitiveBooleanExpression::And(clauses) => clauses
+                .iter()
+                .all(|c| evaluate_primitive(&c.clone().into(), assignment)),
+        }
+    }
+
+    #[test]
+    fn lowering_preserves_truth_table() {
+        let atoms: Vec<_> = ATOMS.iter().map(|name| atom(name)).collect();
+
+        for expression in expand(&expand(&atoms)) {
+            let primitive = expression.to_primitive_boolean_expression();
+            for assignment in 0..(1 << ATOMS.len()) {
+                assert_eq!(
+                    evaluate_primitive(&primitive, assignment),
+                    evaluate(&expression, assignment),
+                    "assignment {assignment:03b} of {expression:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn lowering_keeps_source_order() {
+        let [a, b, c] = ATOMS.map(|name| Box::new(atom(name)));
+        let expression = BinaryExpression::And(a, Box::new(BinaryExpression::And(b, c)));
+
+        let PrimitiveBooleanExpression::And(clauses) = expression.to_primitive_boolean_expression()
+        else {
+            panic!("Expected an And expression");
+        };
+        let names: Vec<_> = clauses
+            .iter()
+            .map(|clause| match clause {
+                PrimitiveAndClause::TestCall(test_call) => test_call.test_name.as_str(),
+                _ => panic!("Expected a test call"),
+            })
+            .collect();
+
+        assert_eq!(names, ATOMS);
     }
 }
