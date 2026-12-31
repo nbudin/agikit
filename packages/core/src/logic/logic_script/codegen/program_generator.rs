@@ -77,6 +77,8 @@ impl<'a> LogicScriptProgramGenerator<'a> {
             statements.extend(self.generate_logic_script_for_basic_block(block_id, &mut queue)?);
         }
 
+        resolve_tentative_gotos(&mut statements, None);
+
         Ok(statements)
     }
 
@@ -177,12 +179,18 @@ impl<'a> LogicScriptProgramGenerator<'a> {
                 let next_block_label = self.find_basic_block_label(next_block_id)?;
                 if let Some(next_block_label) = next_block_label {
                     queue.push_back(next_block_id);
-                    if self.visited_basic_blocks.contains(&next_block_id) {
-                        return Ok(command_statements
-                            .into_iter()
-                            .chain(std::iter::once(self.generate_goto(next_block_label)))
-                            .collect());
+                    let mut jump = self.generate_goto(next_block_label);
+                    // Where a block that hasn't been generated yet will end up in the script
+                    // isn't known, so this may or may not turn out to need a jump
+                    if !self.visited_basic_blocks.contains(&next_block_id)
+                        && let LogicScriptStatementBody::CommandCall(command_call) = &mut jump.body
+                    {
+                        command_call.command_name = TENTATIVE_GOTO.to_string();
                     }
+                    return Ok(command_statements
+                        .into_iter()
+                        .chain(std::iter::once(jump))
+                        .collect());
                 }
             }
         }
@@ -411,6 +419,61 @@ impl<'a> LogicScriptProgramGenerator<'a> {
                 else_id,
                 ..
             } => self.generate_conditional_code(block_id, &conditions, then_id, else_id, queue),
+        }
+    }
+}
+
+/// Stands for a jump that is only needed if control wouldn't get there anyway
+const TENTATIVE_GOTO: &str = "tentative.goto";
+
+/// Turns each tentative `goto` into a real one, or removes it if it leads to the place control
+/// would reach without it. `follow` is the label that control reaches by running off the end of
+/// `statements`.
+///
+/// This depends only on where statements are in the script. That every path from a jump
+/// eventually reaches its target says nothing about what would run first without the jump.
+fn resolve_tentative_gotos(
+    statements: &mut Vec<LogicScriptStatement<ParsedLogicArgument>>,
+    follow: Option<&str>,
+) {
+    let mut index = statements.len();
+    while index > 0 {
+        index -= 1;
+        let next = match statements.get(index + 1) {
+            Some(next) => next
+                .label
+                .as_deref()
+                .or_else(|| next.get_goto_target_label().map(String::as_str)),
+            None => follow,
+        }
+        .map(str::to_owned);
+
+        match &mut statements[index].body {
+            LogicScriptStatementBody::CommandCall(command_call)
+                if command_call.command_name == TENTATIVE_GOTO =>
+            {
+                command_call.command_name = "goto".to_string();
+                if statements[index].get_goto_target_label() == next.as_ref() {
+                    statements.remove(index);
+                }
+            }
+            LogicScriptStatementBody::IfStatement(if_statement) => {
+                for branch in [
+                    &mut if_statement.then_statements,
+                    &mut if_statement.else_statements,
+                ] {
+                    let mut inner = branch
+                        .iter()
+                        .map(|statement| statement.statement().clone())
+                        .collect();
+                    resolve_tentative_gotos(&mut inner, next.as_deref());
+                    *branch = inner
+                        .into_iter()
+                        .map(StatementWithOrWithoutLocation::WithoutLocation)
+                        .collect();
+                }
+            }
+            _ => {}
         }
     }
 }

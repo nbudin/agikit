@@ -376,11 +376,11 @@ impl LogicBooleanExpression<ParsedLogicArgument> {
                                 }
                             };
 
-                            if (left.operator == LogicBooleanBinaryOperator::LessThan
-                                && right.operator == LogicBooleanBinaryOperator::Equal)
-                                || (left.operator == LogicBooleanBinaryOperator::Equal
-                                    && right.operator == LogicBooleanBinaryOperator::LessThan)
-                                    && args_match(left, right)
+                            // The compiler writes <= and >= as the strict test followed by the
+                            // equality test, so only that order reads back as the same bytecode
+                            if left.operator == LogicBooleanBinaryOperator::LessThan
+                                && right.operator == LogicBooleanBinaryOperator::Equal
+                                && args_match(left, right)
                             {
                                 return Ok(LogicBooleanExpression::BinaryOperation(
                                     LogicBooleanBinaryOperation {
@@ -391,11 +391,9 @@ impl LogicBooleanExpression<ParsedLogicArgument> {
                                 ));
                             }
 
-                            if (left.operator == LogicBooleanBinaryOperator::GreaterThan
-                                && right.operator == LogicBooleanBinaryOperator::Equal)
-                                || (left.operator == LogicBooleanBinaryOperator::Equal
-                                    && right.operator == LogicBooleanBinaryOperator::GreaterThan)
-                                    && args_match(left, right)
+                            if left.operator == LogicBooleanBinaryOperator::GreaterThan
+                                && right.operator == LogicBooleanBinaryOperator::Equal
+                                && args_match(left, right)
                             {
                                 return Ok(LogicBooleanExpression::BinaryOperation(
                                     LogicBooleanBinaryOperation {
