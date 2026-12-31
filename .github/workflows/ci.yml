@@ -4,17 +4,29 @@ on:
   push:
     branches:
       - main
+      - wasm
   pull_request: {}
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - uses: actions/setup-node@v2
+    - uses: actions/checkout@v4
+    # setup-node's yarn cache needs the Yarn version from package.json, which corepack provides
+    - run: corepack enable
+    - uses: actions/setup-node@v4
       with:
         node-version-file: '.node-version'
         cache: 'yarn'
-        cache-dependency-path: '**/yarn.lock'
+    - run: rustup target add wasm32-unknown-unknown
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: wasm-pack
     - run: yarn install
-    - run: yarn run jest
+    - run: cargo test --workspace
+    - run: yarn workspace @agikit/core run build
+    # react-editors, logic-language-server and agikit-vscode still depend on APIs that
+    # haven't been ported to Rust, so they aren't type checked here yet
+    - run: yarn tsc --build packages/cli
+    # There are currently no JS tests; this picks up new ones as they're added
+    - run: yarn jest --passWithNoTests
