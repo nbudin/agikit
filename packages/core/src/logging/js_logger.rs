@@ -35,7 +35,10 @@ static JS_LOGGER_SINGLETON: JsLogger = JsLogger;
 #[wasm_bindgen(js_name = "setLogger")]
 pub fn set_logger(logger: LoggerTarget) -> Result<(), String> {
     JS_LOGGER_INSTANCE.set(Some(logger));
-    log::set_logger(&JS_LOGGER_SINGLETON).map_err(|err| format!("{}", err))
+    log::set_logger(&JS_LOGGER_SINGLETON).map_err(|err| format!("{}", err))?;
+    // the log crate drops everything until a maximum level is set
+    log::set_max_level(log::LevelFilter::Info);
+    Ok(())
 }
 
 impl log::Log for JsLogger {

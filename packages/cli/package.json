@@ -19,6 +19,9 @@
     "type": "git",
     "url": "git+https://github.com/nbudin/agikit.git"
   },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "build": "tsc --build && shebang-trim dist/cli.js",
     "prepare": "tsc --build && shebang-trim dist/cli.js",
