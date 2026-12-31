@@ -1,8 +1,4 @@
-use std::{
-    collections::HashMap,
-    fmt::Display,
-    io::SeekFrom,
-};
+use std::{collections::HashMap, fmt::Display, io::SeekFrom};
 
 use crate::{
     agi_version::AGIVersion,
@@ -280,13 +276,13 @@ mod tests {
     fn round_trip_v3(message: &str, expect_compressed: bool) {
         let program = LogicProgram {
             instructions: vec![],
-            messages: [(0, message.to_string()), (1, message.to_string())].into(),
+            messages: [(0, message.to_string())].into(),
         };
         let volume = encode_v3_logic_resource(&program, 0).ok().unwrap();
 
         let root = std::env::temp_dir().join(format!(
             "agikit-v3-logic-{}-{}",
-            expect_compressed,
+            message.len(),
             std::process::id()
         ));
         std::fs::create_dir_all(&root).unwrap();
@@ -322,6 +318,19 @@ mod tests {
     #[test]
     fn test_round_trip_uncompressed_v3_logic() {
         round_trip_v3("Hi there.", false);
+    }
+
+    #[test]
+    fn test_round_trip_v3_logic_that_only_compresses_when_encrypted() {
+        // Encrypting this message produces a short repeating block, though it has no repeats itself
+        let message: String = "0123456789!#$%&()*+,-./:;<=>?@"
+            .bytes()
+            .cycle()
+            .zip(AGI_ENCRYPTION_KEY.bytes().cycle())
+            .take(300)
+            .map(|(byte, key)| (byte ^ key) as char)
+            .collect();
+        round_trip_v3(&message, false);
     }
 }
 

@@ -105,6 +105,19 @@ pub fn write_v3_resource<Out: WriteHeterogeneousData>(
     };
     let data_to_store = compressed_data.as_deref().unwrap_or(data);
 
+    write_v3_entry(out, volume_number, resource_type, data.len(), data_to_store)?;
+
+    Ok(compressed_data.is_some())
+}
+
+/// Writes an AGI3 volume entry, storing the data exactly as given
+fn write_v3_entry<Out: WriteHeterogeneousData>(
+    mut out: Out,
+    volume_number: u8,
+    resource_type: ResourceType,
+    uncompressed_length: usize,
+    stored_data: &[u8],
+) -> Result<(), EncodingError> {
     out.write_u16_be(RESOURCE_SIGNATURE)?;
     out.write_u8(
         AGIV3ResourceVolNumberWithPicFlag::new()
@@ -112,11 +125,11 @@ pub fn write_v3_resource<Out: WriteHeterogeneousData>(
             .with_volume_number(volume_number)
             .into_bits(),
     )?;
-    out.write_u16_le(data.len() as u16)?;
-    out.write_u16_le(data_to_store.len() as u16)?;
-    out.write(data_to_store)?;
+    out.write_u16_le(uncompressed_length as u16)?;
+    out.write_u16_le(stored_data.len() as u16)?;
+    out.write(stored_data)?;
 
-    Ok(compressed_data.is_some())
+    Ok(())
 }
 
 /// Encodes an AGI3 logic resource. Messages are encrypted only if the resource is stored
@@ -127,8 +140,17 @@ pub fn encode_v3_logic_resource(
 ) -> Result<Vec<u8>, EncodingError> {
     let mut data = Vec::new();
     if !logic_program.encode_v3_resource(Cursor::new(&mut data), volume_number, false)? {
+        // Store the encrypted version without trying to compress it: the decoder would take a
+        // compressed resource's messages to be unencrypted
         data.clear();
-        logic_program.encode_v3_resource(Cursor::new(&mut data), volume_number, true)?;
+        let encrypted = logic_program.encode_to_vec(true)?;
+        write_v3_entry(
+            Cursor::new(&mut data),
+            volume_number,
+            ResourceType::LOGIC,
+            encrypted.len(),
+            &encrypted,
+        )?;
     }
 
     Ok(data)
