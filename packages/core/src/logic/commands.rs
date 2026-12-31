@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use strum_macros::{AsRefStr, EnumString};
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use crate::agi_version::AGIVersion;
+use crate::agi_version::{AGIPlatform, AGIVersion};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, EnumString, AsRefStr, Serialize, Deserialize)]
 pub enum AGICommandArgType {
@@ -55,6 +55,12 @@ impl AGICommand {
             todo!("print.at and print.at.v with only the first 2 args");
         }
 
+        if agi_version.platform == AGIPlatform::Apple2GS
+            && let Some(command) = APPLE2GS_COMMANDS.get(&opcode)
+        {
+            return Some(command);
+        }
+
         if opcode == 176 && agi_version < &AGIVersion::new(2, 2086) {
             todo!("hide.mouse with a single number arg");
         }
@@ -100,6 +106,21 @@ pub static AGI_COMMANDS: LazyLock<HashMap<u8, AGICommand>> = LazyLock::new(|| {
     commands.into_iter().map(|cmd| (cmd.opcode, cmd)).collect()
 });
 
+/// The commands whose arguments differ in the Apple IIgs interpreter
+static APPLE2GS_COMMANDS: LazyLock<HashMap<u8, AGICommand>> = LazyLock::new(|| {
+    // hide.mouse and show.mouse
+    [176, 178]
+        .into_iter()
+        .map(|opcode| {
+            let command = AGICommand {
+                arg_types: vec![AGICommandArgType::Number],
+                ..AGI_COMMANDS[&opcode].clone()
+            };
+            (opcode, command)
+        })
+        .collect()
+});
+
 pub static AGI_COMMAND_OPCODES_BY_NAME: LazyLock<HashMap<String, u8>> = LazyLock::new(|| {
     AGI_COMMANDS
         .iter()
@@ -133,6 +154,23 @@ mod tests {
     fn test_test_commands() {
         assert!(!TEST_COMMANDS.is_empty());
         assert_eq!(TEST_COMMANDS.get(&1).unwrap().name, "equaln");
+    }
+
+    #[test]
+    fn mouse_commands_take_an_argument_on_apple2gs() {
+        let dos = AGIVersion::new(3, 2149);
+        let apple2gs = AGIVersion {
+            platform: AGIPlatform::Apple2GS,
+            ..dos
+        };
+
+        for name in ["hide.mouse", "show.mouse"] {
+            assert_eq!(AGICommand::by_name(name, &dos).unwrap().arg_types, vec![]);
+            assert_eq!(
+                AGICommand::by_name(name, &apple2gs).unwrap().arg_types,
+                vec![AGICommandArgType::Number]
+            );
+        }
     }
 }
 

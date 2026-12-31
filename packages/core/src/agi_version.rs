@@ -22,21 +22,30 @@ impl From<u8> for AGIMajorVersion {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Ord, Serialize, Deserialize)]
+/// The computer an interpreter runs on, where that changes how a game's resources are read
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[wasm_bindgen]
+pub enum AGIPlatform {
+    #[default]
+    Dos,
+    Apple2GS,
+}
+
+impl AGIPlatform {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[wasm_bindgen]
 pub struct AGIVersion {
     pub major: AGIMajorVersion,
     pub minor: u32,
-}
-
-impl PartialOrd for AGIVersion {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        if self.major == other.major {
-            self.minor.partial_cmp(&other.minor)
-        } else {
-            self.major.partial_cmp(&other.major)
-        }
-    }
+    /// Left out of project files for DOS games
+    #[serde(default, skip_serializing_if = "AGIPlatform::is_default")]
+    pub platform: AGIPlatform,
 }
 
 #[wasm_bindgen]
@@ -46,6 +55,7 @@ impl AGIVersion {
         Self {
             major: AGIMajorVersion::from(major),
             minor,
+            platform: AGIPlatform::default(),
         }
     }
 }
@@ -90,6 +100,7 @@ impl AGIVersion {
                         return Some(AGIVersion {
                             major,
                             minor: minor1.parse().unwrap(),
+                            platform: AGIPlatform::default(),
                         });
                     }
                     AGIMajorVersion::AGI3 => {
@@ -109,6 +120,7 @@ impl AGIVersion {
                         return Some(AGIVersion {
                             major,
                             minor: format!("{minor1}{minor2}").parse().unwrap(),
+                            platform: AGIPlatform::default(),
                         });
                     }
                 }
@@ -147,7 +159,7 @@ mod js {
 #[cfg(test)]
 mod tests {
     use crate::{
-        agi_version::{AGIMajorVersion, AGIVersion},
+        agi_version::{AGIMajorVersion, AGIPlatform, AGIVersion},
         resources::file_provider::FileProvider,
         test_data::{contest2_template_dir, kq4demo},
     };
@@ -162,7 +174,8 @@ mod tests {
         assert_eq!(
             Some(AGIVersion {
                 major: AGIMajorVersion::AGI2,
-                minor: 917
+                minor: 917,
+                platform: AGIPlatform::Dos,
             }),
             agi_version
         );
@@ -176,7 +189,8 @@ mod tests {
         assert_eq!(
             Some(AGIVersion {
                 major: AGIMajorVersion::AGI3,
-                minor: 2102
+                minor: 2102,
+                platform: AGIPlatform::Dos,
             }),
             agi_version
         );
