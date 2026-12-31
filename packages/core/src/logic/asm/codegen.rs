@@ -439,8 +439,11 @@ mod tests {
             .read_resource_data(ResourceType::LOGIC, 0)
             .expect("Failed to read logic resource 0");
         let mut cursor = Cursor::new(logic_data.data);
-        let logic_program = LogicProgram::decode(&mut cursor, &AGIVersion::new(2, 917))
-            .expect("Failed to decode logic program");
+        let logic_program = LogicProgram::decode(
+            &mut cursor,
+            (&AGIVersion::new(2, 917), logic_data.is_compressed),
+        )
+        .expect("Failed to decode logic program");
 
         let words_tok_data = uriquest_dir()
             .read_file_bytes("WORDS.TOK")

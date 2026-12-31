@@ -1,11 +1,11 @@
 use std::{
     collections::HashMap,
     fmt::Display,
-    io::{Seek, SeekFrom},
+    io::SeekFrom,
 };
 
 use crate::{
-    agi_version::{AGIMajorVersion, AGIVersion},
+    agi_version::AGIVersion,
     data_encoding::ReadHeterogeneousData,
     logic::{
         LogicCommand, LogicCondition, LogicConditionClause, LogicGoto, LogicInstruction,
@@ -36,11 +36,12 @@ impl Display for DisassemblyError {
 }
 
 impl<'opt> Decode<'opt> for LogicMessages {
-    type Options = (&'opt AGIVersion, u16);
+    /// Whether the message text is encrypted, and where the message section starts
+    type Options = (bool, u16);
 
     fn decode<'a, Data: ReadHeterogeneousData>(
         data: &'a mut Data,
-        (agi_version, text_offset): Self::Options,
+        (encrypted, text_offset): Self::Options,
     ) -> Result<Self, DecodingError>
     where
         Self: Sized,
@@ -60,10 +61,8 @@ impl<'opt> Decode<'opt> for LogicMessages {
 
         let xor_offset = data.stream_position()? as usize;
         let mut xor_cursor = XorCursor::new(data, AGI_ENCRYPTION_KEY.as_bytes(), xor_offset);
-        let mut message_section_reader = match agi_version.major {
-            AGIMajorVersion::AGI2 => Box::new(&mut xor_cursor as &mut dyn ReadHeterogeneousData),
-            AGIMajorVersion::AGI3 => Box::new(data as &mut dyn ReadHeterogeneousData),
-        };
+        let message_section_reader: &mut dyn ReadHeterogeneousData =
+            if encrypted { &mut xor_cursor } else { data };
 
         for message_index in 0..message_count {
             let message_offset = message_offsets.get(&message_index).copied().unwrap_or(0);
@@ -226,18 +225,20 @@ impl<'opt> Decode<'opt> for Vec<LogicInstruction> {
 }
 
 impl<'opt> Decode<'opt> for LogicProgram {
-    type Options = &'opt AGIVersion;
+    /// The game's AGI version, and whether the resource was stored compressed in its volume
+    type Options = (&'opt AGIVersion, bool);
 
     fn decode<'a, Data: ReadHeterogeneousData>(
         data: &'a mut Data,
-        agi_version: Self::Options,
+        (agi_version, is_compressed): Self::Options,
     ) -> Result<Self, DecodingError>
     where
         Self: Sized,
     {
         let text_offset = data.read_u16_le()? + 2; // the offset doesn't include its own length
         let instructions = Vec::<LogicInstruction>::decode(data, (agi_version, text_offset))?;
-        let messages = LogicMessages::decode(data, (agi_version, text_offset))?;
+        // Messages are only encrypted in resources that were stored uncompressed
+        let messages = LogicMessages::decode(data, (!is_compressed, text_offset))?;
 
         let program = LogicProgram {
             messages,
@@ -251,7 +252,14 @@ impl<'opt> Decode<'opt> for LogicProgram {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{agi_version::AGIVersion, resources::ResourceType, test_data::uriquest_resources};
+    use crate::{
+        agi_version::AGIVersion,
+        resources::{
+            ResourceType, dirs::DirEntry, encode::encode_v3_logic_resource,
+            resource_collection::read_v3_resource,
+        },
+        test_data::uriquest_resources,
+    };
 
     #[test]
     fn test_decode() {
@@ -259,12 +267,61 @@ mod tests {
         let logic_data = collection
             .read_resource_data(ResourceType::LOGIC, 0)
             .expect("Failed to read logic resource 0");
-        let logic_program =
-            LogicProgram::decode_from_bytes(&logic_data.data, &AGIVersion::new(2, 917))
-                .expect("Failed to decode logic program");
+        let logic_program = LogicProgram::decode_from_bytes(
+            &logic_data.data,
+            (&AGIVersion::new(2, 917), logic_data.is_compressed),
+        )
+        .expect("Failed to decode logic program");
 
         assert_eq!(logic_program.messages.len(), 45);
         assert_eq!(logic_program.messages.get(&0).unwrap(), "AGI");
+    }
+
+    fn round_trip_v3(message: &str, expect_compressed: bool) {
+        let program = LogicProgram {
+            instructions: vec![],
+            messages: [(0, message.to_string()), (1, message.to_string())].into(),
+        };
+        let volume = encode_v3_logic_resource(&program, 0).ok().unwrap();
+
+        let root = std::env::temp_dir().join(format!(
+            "agikit-v3-logic-{}-{}",
+            expect_compressed,
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("GAMEVOL.0"), volume).unwrap();
+        let resource = read_v3_resource(
+            &root,
+            &DirEntry {
+                resource_type: ResourceType::LOGIC,
+                resource_number: 0,
+                volume_number: 0,
+                offset: 0,
+            },
+            "GAME",
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+        let resource = resource.ok().unwrap();
+        assert_eq!(resource.is_compressed, expect_compressed);
+
+        let decoded = LogicProgram::decode_from_bytes(
+            &resource.data,
+            (&AGIVersion::new(3, 2149), resource.is_compressed),
+        )
+        .ok()
+        .unwrap();
+        assert_eq!(decoded.messages, program.messages);
+    }
+
+    #[test]
+    fn test_round_trip_compressed_v3_logic() {
+        round_trip_v3(&"hello ".repeat(20), true);
+    }
+
+    #[test]
+    fn test_round_trip_uncompressed_v3_logic() {
+        round_trip_v3("Hi there.", false);
     }
 }
 
@@ -282,11 +339,12 @@ mod js {
     pub fn read_logic_resource_js(
         resource_data: Buffer,
         agi_version: AGIVersion,
+        is_compressed: bool,
     ) -> Result<LogicProgram, JsValue> {
         let data_vec = Vec::from(resource_data);
         let mut cursor = Cursor::new(data_vec);
 
-        LogicProgram::decode(&mut cursor, &agi_version)
+        LogicProgram::decode(&mut cursor, (&agi_version, is_compressed))
             .map_err(|e| JsValue::from_str(format!("{:?}", e).as_str()))
     }
 }

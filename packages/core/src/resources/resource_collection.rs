@@ -16,6 +16,8 @@ use crate::{
 pub struct ResourceReadResult {
     pub data: Vec<u8>,
     pub is_compressed_pic: bool,
+    /// Whether the resource was LZW compressed in its volume (`data` is already decompressed)
+    pub is_compressed: bool,
 }
 
 pub const RESOURCE_SIGNATURE: u16 = 0x1234;
@@ -47,6 +49,7 @@ pub fn read_v2_resource<P: FileProvider>(
     Ok(ResourceReadResult {
         data,
         is_compressed_pic: false,
+        is_compressed: false,
     })
 }
 
@@ -92,12 +95,14 @@ pub fn read_v3_resource<P: FileProvider>(
         Ok(ResourceReadResult {
             data,
             is_compressed_pic: resource_vol_number_with_pic_flag.is_compressed_pic(),
+            is_compressed: false,
         })
     } else {
         agi_lzw_decompress(&data)
             .map(|data| ResourceReadResult {
                 data,
                 is_compressed_pic: false,
+                is_compressed: true,
             })
             .map_err(|e| e.into())
     }
@@ -200,6 +205,8 @@ pub mod js {
         #[wasm_bindgen(skip)]
         pub resource_type: ResourceType,
         pub number: ResourceNumber,
+        #[wasm_bindgen(js_name = "isCompressed")]
+        pub is_compressed: bool,
         #[wasm_bindgen(getter_with_clone)]
         pub data: Buffer,
     }
@@ -219,10 +226,12 @@ pub mod js {
     ) -> Result<JSReadResourceResult, JsValue> {
         let data = read_v2_resource(&Path::new(&base_path).to_path_buf(), &dir_entry)
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let is_compressed = data.is_compressed;
         let data_buffer = Buffer::from(data.data);
         Ok(JSReadResourceResult {
             resource_type: dir_entry.resource_type,
             number: dir_entry.resource_number,
+            is_compressed,
             data: data_buffer,
         })
     }
@@ -235,10 +244,12 @@ pub mod js {
     ) -> Result<JSReadResourceResult, JsValue> {
         let data = read_v3_resource(&Path::new(&base_path).to_path_buf(), &dir_entry, &game_id)
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let is_compressed = data.is_compressed;
         let data_buffer = Buffer::from(data.data);
         Ok(JSReadResourceResult {
             resource_type: dir_entry.resource_type,
             number: dir_entry.resource_number,
+            is_compressed,
             data: data_buffer,
         })
     }
