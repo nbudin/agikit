@@ -277,10 +277,10 @@ peg::parser! {
             }
 
         rule boolean_binary_operator() -> LogicBooleanBinaryOperator
-            = "<" { LogicBooleanBinaryOperator::LessThan }
-            / ">" { LogicBooleanBinaryOperator::GreaterThan }
-            / "<=" { LogicBooleanBinaryOperator::LessThanOrEqual }
+            = "<=" { LogicBooleanBinaryOperator::LessThanOrEqual }
             / ">=" { LogicBooleanBinaryOperator::GreaterThanOrEqual }
+            / "<" { LogicBooleanBinaryOperator::LessThan }
+            / ">" { LogicBooleanBinaryOperator::GreaterThan }
             / "==" { LogicBooleanBinaryOperator::Equal }
             / "!=" { LogicBooleanBinaryOperator::NotEqual }
 
@@ -521,7 +521,7 @@ peg::parser! {
             }
 
         rule statement_list() -> Vec<WithLocation<LogicScriptStatement<WithLocation<ParsedLogicArgument>>>>
-            = statements:(statement() ++ (white_space()*)) {
+            = statements:(statement() ** (white_space()*)) {
                 statements.into_iter().collect()
             }
 
@@ -612,6 +612,28 @@ mod tests {
             assert!(if_statement.then_statements.len() == 1);
         } else {
             panic!("Expected an if statement");
+        }
+    }
+
+    #[test]
+    fn test_parse_empty_blocks() {
+        for source in [
+            "if (f1) {}",
+            "if (f1) {\n}",
+            "if (f1) {\n} else {\n}",
+            "if (f1) {\n  if (f2) {\n  }\n}",
+        ] {
+            logic_script_parser::program(source)
+                .unwrap_or_else(|error| panic!("{source:?}: {error}"));
+        }
+    }
+
+    #[test]
+    fn test_parse_comparisons() {
+        for operator in ["<", ">", "<=", ">=", "==", "!="] {
+            let source = format!("if (v1 {operator} v2) {{\n  return();\n}}");
+            logic_script_parser::program(&source)
+                .unwrap_or_else(|error| panic!("{source:?}: {error}"));
         }
     }
 
