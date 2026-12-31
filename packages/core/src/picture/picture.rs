@@ -1,6 +1,6 @@
 use bitfield_struct::bitfield;
 use num_enum::{IntoPrimitive, TryFromPrimitive};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 use strum_macros::AsRefStr;
 use tsify::Tsify;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -15,7 +15,9 @@ pub struct PictureCoordinate {
 #[wasm_bindgen]
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
 pub enum PictureCornerStepAxis {
+    #[serde(alias = "x")]
     X,
+    #[serde(alias = "y")]
     Y,
 }
 
@@ -56,7 +58,7 @@ impl PicturePenShape {
 }
 
 #[bitfield(u8)]
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 #[wasm_bindgen]
 pub struct PicturePenSettings {
     #[bits(3)]
@@ -67,6 +69,42 @@ pub struct PicturePenSettings {
     pub splatter: bool,
     #[bits(2)]
     pub _unused2: u8,
+}
+
+/// Pen settings as a packed byte, or as the object written by the TypeScript version of agikit
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum PicturePenSettingsRepr {
+    Packed(u8),
+    Fields {
+        size: u8,
+        shape: PicturePenShape,
+        splatter: bool,
+    },
+}
+
+impl<'de> Deserialize<'de> for PicturePenSettings {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match PicturePenSettingsRepr::deserialize(deserializer)? {
+            PicturePenSettingsRepr::Packed(bits) => Self::from_bits(bits),
+            PicturePenSettingsRepr::Fields {
+                size,
+                shape,
+                splatter,
+            } => {
+                if size > 7 {
+                    return Err(D::Error::custom(format!(
+                        "Invalid pen size {size} (valid sizes are 0 through 7)"
+                    )));
+                }
+
+                Self::new()
+                    .with_size(size)
+                    .with_shape(shape)
+                    .with_splatter(splatter)
+            }
+        })
+    }
 }
 
 #[cfg(feature = "js")]
@@ -246,12 +284,39 @@ impl SignedDisplacementValue {
 }
 
 #[bitfield(u8)]
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize)]
 pub struct RelativeLinePoint {
     #[bits(4)]
     pub y_displacement: SignedDisplacementValue,
     #[bits(4)]
     pub x_displacement: SignedDisplacementValue,
+}
+
+/// A point as a packed byte, or as the object written by the TypeScript version of agikit
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RelativeLinePointRepr {
+    Packed(u8),
+    Fields { x: i8, y: i8 },
+}
+
+impl<'de> Deserialize<'de> for RelativeLinePoint {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match RelativeLinePointRepr::deserialize(deserializer)? {
+            RelativeLinePointRepr::Packed(bits) => Self::from_bits(bits),
+            RelativeLinePointRepr::Fields { x, y } => {
+                if let Some(value) = [x, y].into_iter().find(|v| !(-7..=7).contains(v)) {
+                    return Err(D::Error::custom(format!(
+                        "Displacement {value} is out of usable range (which is -7 through 7)"
+                    )));
+                }
+
+                Self::new()
+                    .with_x_displacement(SignedDisplacementValue::from_value(x))
+                    .with_y_displacement(SignedDisplacementValue::from_value(y))
+            }
+        })
+    }
 }
 
 #[wasm_bindgen]
