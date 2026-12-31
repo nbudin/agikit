@@ -205,7 +205,10 @@ impl<FP: FileProvider> Project<FP> {
 
     pub fn decode_logic(&self, resource_number: u16) -> Result<LogicProgram, DecodingError> {
         let resource = self.read_resource_data(ResourceType::LOGIC, resource_number)?;
-        LogicProgram::decode_from_bytes(&resource.data, &self.config.agi_version)
+        LogicProgram::decode_from_bytes(
+            &resource.data,
+            (&self.config.agi_version, resource.is_compressed),
+        )
     }
 
     pub fn decode_picture(&self, resource_number: u16) -> Result<Picture, DecodingError> {
