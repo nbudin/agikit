@@ -88,7 +88,7 @@ impl PostCompilationPass for RemoveRedundantGotoInstructionsPass {
             let goto_next_instruction = instruction.jump_address == next_instruction.address();
             let goto_same_address_as_next_instruction =
                 if let LogicInstruction::Goto(next_instruction) = next_instruction {
-                    next_instruction.jump_address == instruction.address
+                    next_instruction.jump_address == instruction.jump_address
                 } else {
                     false
                 };
@@ -148,7 +148,7 @@ pub fn make_conditionals_self_contained(
             let mut output_instruction = instruction.clone();
             let mut this_block_end_gotos: Vec<LogicGoto> = vec![];
 
-            while index > block_end_indexes[0] {
+            while index >= block_end_indexes[0] {
                 block_end_indexes.pop_front();
                 block_ended = true;
                 if let Some(Some(block_end_goto)) = block_end_gotos.pop_front() {

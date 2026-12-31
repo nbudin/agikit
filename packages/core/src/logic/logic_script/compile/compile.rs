@@ -1,4 +1,4 @@
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use petgraph::{
     Direction,
@@ -8,6 +8,7 @@ use petgraph::{
 
 use crate::{
     agi_version::AGIVersion,
+    logic::logic_script::statements::LogicScriptStatementBody,
     logic::{
         LogicCommand, LogicCondition, LogicGoto, LogicInstruction, LogicProgram,
         analysis::{
@@ -105,9 +106,9 @@ impl LogicCompiler {
     pub fn post_compilation_passes(&self) -> Vec<Box<dyn PostCompilationPass>> {
         vec![
             Box::new(remove_unreachable_instructions),
-            Box::new(RemoveRedundantGotoInstructionsPass::new()),
             // TODO add an option to disable this pass
             Box::new(make_conditionals_self_contained),
+            Box::new(RemoveRedundantGotoInstructionsPass::new()),
         ]
     }
 
@@ -161,7 +162,12 @@ impl LogicCompiler {
                     return Err(CompilationError::CannotFindAddressForEmptyBlock(block_id));
                 }
             }
-            CompiledBlock::Conditional { condition, .. } => Ok(condition.address),
+            CompiledBlock::Conditional { .. } => self
+                .stitched_blocks
+                .get(&block_id)
+                .and_then(|instructions| instructions.first())
+                .map(|instruction| instruction.address())
+                .ok_or(CompilationError::CannotFindAddressForEmptyBlock(block_id)),
         }
     }
 
@@ -202,6 +208,7 @@ impl LogicCompiler {
                 ..
             } => {
                 let mut instructions = instructions.clone();
+                self.stitched_blocks.insert(block_id, instructions.clone());
                 if let Some(next_id) = next_id {
                     instructions.extend(self.stitch_blocks(next_id)?);
                 }
@@ -213,12 +220,25 @@ impl LogicCompiler {
                 then_id,
                 ..
             } => {
+                let condition = LogicCondition {
+                    address: self.find_free_address(),
+                    ..condition
+                };
+                let if_instruction =
+                    self.store_instruction(LogicInstruction::Condition(condition.clone()))?;
+                self.stitched_blocks.insert(block_id, vec![if_instruction]);
+
                 let skip_instructions = self.stitch_blocks(skip_id)?;
                 let skip_address = self.find_block_address(skip_id)?;
                 self.find_or_build_label_for_address(skip_address);
 
+                let condition = LogicCondition {
+                    skip_address,
+                    ..condition
+                };
                 let if_instruction = LogicInstruction::Condition(condition.clone());
-                let if_instruction = self.store_instruction(if_instruction)?;
+                self.instructions_by_address
+                    .insert(condition.address, if_instruction.clone());
 
                 let mut instructions = vec![if_instruction];
                 if let Some(then_id) = then_id {
@@ -282,6 +302,50 @@ impl LogicCompiler {
         Ok(return_block_id)
     }
 
+    fn block_instructions(&self, block_id: NodeIndex) -> Vec<LogicInstruction> {
+        match self.basic_block_graph.graph.node_weight(block_id) {
+            Some(BasicBlock::SinglePath(block)) => block
+                .commands
+                .iter()
+                .filter_map(|node| {
+                    self.instructions_by_address
+                        .get(&node.command.address)
+                        .cloned()
+                })
+                .collect(),
+            _ => vec![],
+        }
+    }
+
+    fn next_block_id(&self, block_id: NodeIndex) -> Option<NodeIndex> {
+        self.basic_block_graph
+            .graph
+            .directed_neighbor_node_id_of_type(
+                block_id,
+                Direction::Outgoing,
+                BasicBlockEdgeType::Next,
+            )
+    }
+
+    /// Whether this block is part of a loop that contains no instructions, such as
+    /// `Label: goto(Label);`
+    fn is_in_empty_loop(&self, block_id: NodeIndex) -> bool {
+        let mut visited = HashSet::new();
+        let mut current = block_id;
+        while let Some(BasicBlock::SinglePath(block)) =
+            self.basic_block_graph.graph.node_weight(current)
+            && block.commands.is_empty()
+            && visited.insert(current)
+        {
+            match self.next_block_id(current) {
+                Some(next) if next == block_id => return true,
+                Some(next) => current = next,
+                None => break,
+            }
+        }
+        false
+    }
+
     fn compile_block(&mut self, block_id: NodeIndex) -> Result<(), CompilationError> {
         if let Some(_) = self.compiled_blocks.get(&block_id) {
             return Ok(());
@@ -295,6 +359,21 @@ impl LogicCompiler {
             .clone();
 
         let compiled_block = match block {
+            BasicBlock::SinglePath(_) if self.is_in_empty_loop(block_id) => {
+                // there's nothing else to jump to, so jump to the jump itself
+                let address = self.find_free_address();
+                let goto = self.store_instruction(LogicInstruction::Goto(LogicGoto {
+                    address,
+                    jump_address: address,
+                }))?;
+                self.find_or_build_label_for_address(address);
+
+                CompiledBlock::SinglePath {
+                    basic_block_id: block_id,
+                    instructions: vec![goto],
+                    next_id: None,
+                }
+            }
             BasicBlock::SinglePath(block) => {
                 let instructions = block
                     .commands
@@ -306,23 +385,10 @@ impl LogicCompiler {
                 CompiledBlock::SinglePath {
                     basic_block_id: block_id,
                     instructions,
-                    next_id: self
-                        .basic_block_graph
-                        .graph
-                        .directed_neighbor_node_id_of_type(
-                            block_id,
-                            Direction::Outgoing,
-                            BasicBlockEdgeType::Next,
-                        ),
+                    next_id: self.next_block_id(block_id),
                 }
             }
             BasicBlock::Conditional(block) => {
-                let Some(next_block_id) =
-                    self.domination_analysis.immediate_post_dominator(block_id)
-                else {
-                    return Err(CompilationError::CannotFindNextBlockAfterIf(block_id));
-                };
-
                 let skip_id = if let Some(else_id) = self
                     .basic_block_graph
                     .graph
@@ -333,18 +399,31 @@ impl LogicCompiler {
                     ) {
                     else_id
                 } else {
-                    match next_block_id {
-                        ImmediatePostDominator::Node(node_index) => node_index,
-                        ImmediatePostDominator::VirtualRoot => {
-                            self.generate_else_virtual_return(block_id)?
+                    // only an if at the very end of the script has no else branch. An if inside
+                    // an endless loop has no post dominator either, but it always has one.
+                    match self.domination_analysis.immediate_post_dominator(block_id) {
+                        Some(ImmediatePostDominator::Node(node_index)) => node_index,
+                        Some(ImmediatePostDominator::VirtualRoot) => {
+                            let return_block_id = self.generate_else_virtual_return(block_id)?;
+                            self.compiled_blocks.insert(
+                                return_block_id,
+                                CompiledBlock::SinglePath {
+                                    basic_block_id: return_block_id,
+                                    instructions: self.block_instructions(return_block_id),
+                                    next_id: None,
+                                },
+                            );
+                            return_block_id
                         }
+                        None => return Err(CompilationError::CannotFindNextBlockAfterIf(block_id)),
                     }
                 };
 
                 CompiledBlock::Conditional {
                     basic_block_id: block_id,
                     condition: LogicCondition {
-                        address: self.find_free_address(),
+                        // assigned when the block is stitched
+                        address: 0,
                         clauses: block.conditions,
                         skip_address: 0,
                     },
@@ -388,17 +467,22 @@ pub fn compile_logic_script<FP: FileProvider>(
         file_provider,
     )?;
 
-    let preprocessed_program_statements = preprocessed_program
+    // Convert the statements directly: the statement graph's to_statements() is for the
+    // decompiler, which has to reconstruct structure that the source already has
+    let statements = preprocessed_program
         .iter()
-        .map(|stmt| stmt.value.clone())
+        .map(|stmt| stmt.value.to_parsed())
         .collect::<Vec<_>>();
-    let mut statement_graph = LogicScriptStatementGraph::try_from_statements(
-        preprocessed_program_statements.as_slice(),
-        identifier_map,
-    )?;
-    statement_graph.optimize();
-    let (primitive_statements, identifiers, directives) =
-        LogicScriptPrimitiveStatement::simplify_statement_graph(statement_graph)?;
+    let directives = statements
+        .iter()
+        .filter_map(|stmt| match &stmt.body {
+            LogicScriptStatementBody::Directive(directive) => Some(directive.directive.clone()),
+            _ => None,
+        })
+        .collect();
+    let identifiers = identifier_map;
+    let primitive_statements =
+        LogicScriptPrimitiveStatement::from_statements(&statements, &identifiers);
     let primitive_statement_graph = LogicScriptStatementGraph::try_from_statements(
         primitive_statements.as_slice(),
         identifiers.clone(),

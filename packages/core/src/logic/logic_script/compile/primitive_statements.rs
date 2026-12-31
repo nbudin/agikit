@@ -7,12 +7,7 @@ use crate::logic::{
         AsParsedLogicArgument, LogicArgument, LogicBooleanExpression, ParsedLogicArgument,
     },
     logic_script::{
-        codegen::{
-            errors::LogicScriptCodeGenerationError,
-            node_label_map::LabeledNode,
-            statement_graph::{LogicScriptStatementGraph, LogicScriptStatementGraphNode},
-        },
-        directives::Directive,
+        codegen::{node_label_map::LabeledNode, statement_graph::LogicScriptStatementGraphNode},
         identifiers::{IdentifierMap, IdentifierMapping},
         operators::{LogicScriptArithmeticOperator, LogicScriptUnaryAssignmentOperator},
         statements::{
@@ -79,32 +74,30 @@ pub struct LogicScriptPrimitiveStatement {
 }
 
 impl LogicScriptPrimitiveStatement {
-    pub fn simplify_statement_graph<Arg: LogicArgument + AsParsedLogicArgument + Clone + Debug>(
-        mut statement_graph: LogicScriptStatementGraph<LogicScriptStatement<Arg>>,
-    ) -> Result<(Vec<Self>, IdentifierMap, Vec<Directive>), LogicScriptCodeGenerationError> {
-        let statements = statement_graph.to_statements()?;
-        let directives = statements
-            .iter()
-            .filter_map(|stmt| match &stmt.body {
-                LogicScriptStatementBody::Directive(directive) => Some(directive.directive.clone()),
-                _ => None,
+    /// Converts a block of statements, dropping comments and directives. A label on a dropped
+    /// statement moves to the next one that's kept.
+    pub fn from_statements<'a>(
+        statements: impl IntoIterator<Item = &'a LogicScriptStatement<ParsedLogicArgument>>,
+        identifiers: &IdentifierMap,
+    ) -> Vec<Self> {
+        let mut pending_label = None;
+
+        statements
+            .into_iter()
+            .filter_map(|statement| {
+                let Some(mut primitive) = Self::try_from_statement(statement, identifiers) else {
+                    pending_label = statement.label.clone().or(pending_label.take());
+                    return None;
+                };
+                primitive.label = primitive.label.or(pending_label.take());
+                Some(primitive)
             })
-            .collect();
-        Ok((
-            statements
-                .into_iter()
-                .filter_map(|stmt| {
-                    LogicScriptPrimitiveStatement::try_from_statement(&stmt, &statement_graph)
-                })
-                .collect(),
-            statement_graph.identifiers,
-            directives,
-        ))
+            .collect()
     }
 
-    pub fn try_from_statement<Arg: LogicArgument + AsParsedLogicArgument + Clone + Debug>(
+    pub fn try_from_statement(
         statement: &LogicScriptStatement<ParsedLogicArgument>,
-        statement_graph: &LogicScriptStatementGraph<LogicScriptStatement<Arg>>,
+        identifiers: &IdentifierMap,
     ) -> Option<Self> {
         let primitive_body: LogicScriptPrimitiveStatementBody = match &statement.body {
             LogicScriptStatementBody::UnaryOperation(body) => {
@@ -119,10 +112,7 @@ impl LogicScriptPrimitiveStatement {
             }
             LogicScriptStatementBody::ValueAssignment(body) => {
                 LogicScriptPrimitiveStatementBody::CommandCall(LogicScriptCommandCall {
-                    command_name: if arg_represents_variable(
-                        &body.value,
-                        &statement_graph.identifiers,
-                    ) {
+                    command_name: if arg_represents_variable(&body.value, identifiers) {
                         "assignv".to_string()
                     } else {
                         "assignn".to_string()
@@ -140,12 +130,11 @@ impl LogicScriptPrimitiveStatement {
                     LogicScriptArithmeticOperator::Multiply => "mul.",
                     LogicScriptArithmeticOperator::Divide => "div.",
                 };
-                let command_suffix =
-                    if arg_represents_variable(&body.value, &statement_graph.identifiers) {
-                        "v"
-                    } else {
-                        "n"
-                    };
+                let command_suffix = if arg_represents_variable(&body.value, identifiers) {
+                    "v"
+                } else {
+                    "n"
+                };
                 LogicScriptPrimitiveStatementBody::CommandCall(LogicScriptCommandCall {
                     command_name: format!("{command_prefix}{command_suffix}"),
                     argument_list: vec![
@@ -156,10 +145,7 @@ impl LogicScriptPrimitiveStatement {
             }
             LogicScriptStatementBody::LeftIndirectAssignment(body) => {
                 LogicScriptPrimitiveStatementBody::CommandCall(LogicScriptCommandCall {
-                    command_name: if arg_represents_variable(
-                        &body.value,
-                        &statement_graph.identifiers,
-                    ) {
+                    command_name: if arg_represents_variable(&body.value, identifiers) {
                         "lindirectv"
                     } else {
                         "lindirectn"
@@ -185,26 +171,14 @@ impl LogicScriptPrimitiveStatement {
                     if_keyword: body.if_keyword.clone(),
                     else_keyword: body.else_keyword.clone(),
                     conditions: body.conditions.to_parsed(),
-                    then_statements: body
-                        .then_statements
-                        .iter()
-                        .filter_map(|stmt| {
-                            LogicScriptPrimitiveStatement::try_from_statement(
-                                stmt.statement(),
-                                statement_graph,
-                            )
-                        })
-                        .collect(),
-                    else_statements: body
-                        .else_statements
-                        .iter()
-                        .filter_map(|stmt| {
-                            LogicScriptPrimitiveStatement::try_from_statement(
-                                stmt.statement(),
-                                statement_graph,
-                            )
-                        })
-                        .collect(),
+                    then_statements: Self::from_statements(
+                        body.then_statements.iter().map(|s| s.statement()),
+                        identifiers,
+                    ),
+                    else_statements: Self::from_statements(
+                        body.else_statements.iter().map(|s| s.statement()),
+                        identifiers,
+                    ),
                 })
             }
             LogicScriptStatementBody::CommandCall(body) => {
