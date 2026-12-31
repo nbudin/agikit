@@ -6,6 +6,7 @@ use std::{
 use crate::{
     compression::lzw::{CompressionError, agi_lzw_compress},
     data_encoding::WriteHeterogeneousData,
+    logic::LogicProgram,
     logic::encode::AssemblyError,
     resources::{
         ResourceType,
@@ -77,58 +78,86 @@ pub trait Encode<'opt> {
     }
 }
 
+pub fn write_v2_resource<Out: WriteHeterogeneousData>(
+    mut out: Out,
+    volume_number: u8,
+    data: &[u8],
+) -> Result<(), EncodingError> {
+    out.write_u16_be(RESOURCE_SIGNATURE)?;
+    out.write_u8(volume_number)?;
+    out.write_u16_le(data.len() as u16)?;
+    out.write(data)?;
+
+    Ok(())
+}
+
+/// Writes an AGI3 resource, compressing it if that saves space. Returns whether it was compressed.
+pub fn write_v3_resource<Out: WriteHeterogeneousData>(
+    mut out: Out,
+    volume_number: u8,
+    resource_type: ResourceType,
+    data: &[u8],
+) -> Result<bool, EncodingError> {
+    let compressed_data = if resource_type != ResourceType::PIC {
+        Some(agi_lzw_compress(data)?).filter(|compressed| compressed.len() < data.len())
+    } else {
+        None
+    };
+    let data_to_store = compressed_data.as_deref().unwrap_or(data);
+
+    out.write_u16_be(RESOURCE_SIGNATURE)?;
+    out.write_u8(
+        AGIV3ResourceVolNumberWithPicFlag::new()
+            .with_is_compressed_pic(resource_type == ResourceType::PIC)
+            .with_volume_number(volume_number)
+            .into_bits(),
+    )?;
+    out.write_u16_le(data.len() as u16)?;
+    out.write_u16_le(data_to_store.len() as u16)?;
+    out.write(data_to_store)?;
+
+    Ok(compressed_data.is_some())
+}
+
+/// Encodes an AGI3 logic resource. Messages are encrypted only if the resource is stored
+/// uncompressed.
+pub fn encode_v3_logic_resource(
+    logic_program: &LogicProgram,
+    volume_number: u8,
+) -> Result<Vec<u8>, EncodingError> {
+    let mut data = Vec::new();
+    if !logic_program.encode_v3_resource(Cursor::new(&mut data), volume_number, false)? {
+        data.clear();
+        logic_program.encode_v3_resource(Cursor::new(&mut data), volume_number, true)?;
+    }
+
+    Ok(data)
+}
+
 pub trait EncodeResource<'encopt>: Encode<'encopt> {
     fn resource_type(&self) -> ResourceType;
 
     fn encode_v2_resource<Out: WriteHeterogeneousData>(
         &self,
-        mut out: Out,
+        out: Out,
         volume_number: u8,
         options: <Self as Encode<'encopt>>::Options,
     ) -> Result<(), EncodingError> {
-        let data = self.encode_to_vec(options)?;
-
-        out.write_u16_be(RESOURCE_SIGNATURE)?;
-        out.write_u8(volume_number)?;
-        out.write_u16_le(data.len() as u16)?;
-        out.write(&data)?;
-
-        Ok(())
+        write_v2_resource(out, volume_number, &self.encode_to_vec(options)?)
     }
 
     fn encode_v3_resource<Out: WriteHeterogeneousData>(
         &self,
-        mut out: Out,
+        out: Out,
         volume_number: u8,
         options: <Self as Encode<'encopt>>::Options,
     ) -> Result<bool, EncodingError> {
-        let data = self.encode_to_vec(options)?;
-        let data_len = data.len();
-        let (data_to_store, compressed_len, used_compression) =
-            if self.resource_type() != ResourceType::PIC {
-                let compressed_data = agi_lzw_compress(&data)?;
-                let compressed_len = compressed_data.len();
-                if compressed_len < data_len {
-                    (compressed_data, compressed_len, true)
-                } else {
-                    (data, data_len, false)
-                }
-            } else {
-                (data, data_len, false)
-            };
-
-        out.write_u16_be(RESOURCE_SIGNATURE)?;
-        out.write_u8(
-            AGIV3ResourceVolNumberWithPicFlag::new()
-                .with_is_compressed_pic(self.resource_type() == ResourceType::PIC)
-                .with_volume_number(volume_number)
-                .into_bits(),
-        )?;
-        out.write_u16_le(data_len as u16)?;
-        out.write_u16_le(compressed_len as u16)?;
-        out.write(&data_to_store)?;
-
-        Ok(used_compression)
+        write_v3_resource(
+            out,
+            volume_number,
+            self.resource_type(),
+            &self.encode_to_vec(options)?,
+        )
     }
 }
 
@@ -143,7 +172,11 @@ mod js {
     use crate::{
         logic::LogicProgram,
         picture::Picture,
-        resources::{ResourceType, encode::EncodeResource, pack::EncodedResource},
+        resources::{
+            ResourceType,
+            encode::{EncodeResource, encode_v3_logic_resource},
+            pack::EncodedResource,
+        },
         sound::ibm_pcjr::sound::IBMPCjrSound,
         views::AGIView,
     };
@@ -206,22 +239,9 @@ mod js {
         let mut out = Cursor::new(&mut buf);
         let resource_type = match &resource {
             JsResource::Logic(logic_program) => {
-                let mut temp_buf: Vec<u8> = vec![];
-                let temp_out = Cursor::new(&mut temp_buf);
-
-                // First try not encrypting and see if compression saves space
-                logic_program
-                    .encode_v3_resource(temp_out, volume_number, false)
-                    .and_then(|used_compression| {
-                        if used_compression {
-                            out.write(&temp_buf)
-                                .map(|_| used_compression)
-                                .map_err(|err| err.into())
-                        } else {
-                            // If it doesn't, encrypt the messages
-                            logic_program.encode_v3_resource(out, volume_number, true)
-                        }
-                    })
+                encode_v3_logic_resource(logic_program, volume_number)
+                    .and_then(|data| out.write_all(&data).map_err(|err| err.into()))
+                    .map(|_| false)
             }
             JsResource::Picture(picture) => picture.encode_v3_resource(out, volume_number, true),
             JsResource::IBMPCJrSound(ibmpcjr_sound) => {

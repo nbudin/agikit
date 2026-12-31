@@ -1,4 +1,4 @@
-use std::{fmt::Display, path::PathBuf, str::FromStr};
+use std::{fmt::Display, io::Cursor, path::PathBuf, str::FromStr};
 
 use log::{info, warn};
 
@@ -12,7 +12,9 @@ use crate::{
         ResourceType,
         decode::DecodingError,
         dirs::ResourceDirs,
-        encode::{Encode, EncodingError},
+        encode::{
+            Encode, EncodingError, encode_v3_logic_resource, write_v2_resource, write_v3_resource,
+        },
         file_provider::{FileProvider, WritableFileProvider},
         pack::{EncodedResource, EncodedResourceVolumeCollection, PackingError},
     },
@@ -91,7 +93,26 @@ pub enum ProjectBuildResourceInput {
     },
 }
 
+/// Prepends a resource header. The volume number is filled in after packing.
+fn add_resource_header(
+    agi_version: &AGIVersion,
+    resource_type: ResourceType,
+    data: &[u8],
+) -> Result<Vec<u8>, EncodingError> {
+    let mut resource = Vec::new();
+    let out = Cursor::new(&mut resource);
+    match agi_version.major {
+        AGIMajorVersion::AGI2 => write_v2_resource(out, 0, data)?,
+        AGIMajorVersion::AGI3 => {
+            write_v3_resource(out, 0, resource_type, data)?;
+        }
+    }
+
+    Ok(resource)
+}
+
 impl ProjectBuildResourceInput {
+    /// Encodes the resource as it is stored in a volume, including its header.
     pub fn encode<FP: FileProvider>(
         &self,
         file_provider: &FP,
@@ -105,7 +126,11 @@ impl ProjectBuildResourceInput {
             } => {
                 info!("Reading {}", path);
                 Ok(EncodedResource {
-                    data: file_provider.read_file_bytes(path.as_str())?,
+                    data: add_resource_header(
+                        &context.agi_version,
+                        *resource_type,
+                        &file_provider.read_file_bytes(path.as_str())?,
+                    )?,
                     resource_number: *resource_number,
                     resource_type: *resource_type,
                 })
@@ -131,8 +156,14 @@ impl ProjectBuildResourceInput {
                 Ok(EncodedResource {
                     resource_type: ResourceType::LOGIC,
                     resource_number: *resource_number,
-                    // TODO encrypt messages or not
-                    data: program.encode_to_vec(false)?,
+                    data: match context.agi_version.major {
+                        AGIMajorVersion::AGI2 => add_resource_header(
+                            &context.agi_version,
+                            ResourceType::LOGIC,
+                            &program.encode_to_vec(true)?,
+                        )?,
+                        AGIMajorVersion::AGI3 => encode_v3_logic_resource(&program, 0)?,
+                    },
                 })
             }
             ProjectBuildResourceInput::PicJSON {
@@ -145,8 +176,12 @@ impl ProjectBuildResourceInput {
                 Ok(EncodedResource {
                     resource_type: ResourceType::PIC,
                     resource_number: *resource_number,
-                    data: picture
-                        .encode_to_vec(context.agi_version.major == AGIMajorVersion::AGI3)?,
+                    data: add_resource_header(
+                        &context.agi_version,
+                        ResourceType::PIC,
+                        &picture
+                            .encode_to_vec(context.agi_version.major == AGIMajorVersion::AGI3)?,
+                    )?,
                 })
             }
         }
@@ -246,11 +281,12 @@ impl<FP: FileProvider + WritableFileProvider + 'static> Project<FP> {
             .map(|input| input.encode(&self.file_provider, &context))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let volumes = EncodedResourceVolumeCollection::pack_resources(
+        let mut volumes = EncodedResourceVolumeCollection::pack_resources(
             encoded_resources,
             self.read_explicit_volume_config()?,
             0xfffff,
         )?;
+        volumes.set_header_volume_numbers();
 
         let output_project = Project::new(self.file_provider.clone(), Some(self.config.clone()));
         output_project.resource_collection().lock().unwrap().dirs =
@@ -273,7 +309,13 @@ mod tests {
 
     use similar_asserts::assert_eq;
 
-    use crate::{object_list::ObjectList, project::Project};
+    use crate::{
+        agi_version::{AGIMajorVersion, AGIVersion},
+        object_list::ObjectList,
+        picture::Picture,
+        project::{Project, ProjectConfig},
+        resources::{ResourceType, encode::Encode},
+    };
 
     /// Writes a project with sources but no directory or volume files.
     fn write_source_only_project(root: &PathBuf) {
@@ -324,6 +366,71 @@ mod tests {
         );
 
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Builds every resource type into two volumes, then reads them all back.
+    fn build_and_read_back(agi_version: AGIVersion, name: &str) {
+        let root = std::env::temp_dir().join(format!("agikit-{}-{}", name, std::process::id()));
+        write_source_only_project(&root);
+        fs::create_dir_all(root.join("src/pic")).unwrap();
+        fs::create_dir_all(root.join("src/sound")).unwrap();
+
+        // Repetitive enough that AGI3 compresses them
+        let message = "hello ".repeat(20);
+        let view = [1, 2, 3, 4].repeat(100);
+        let sound = [5, 6, 7];
+        fs::write(
+            root.join("src/logic/2.agilogic"),
+            format!("print(\"{}\");\nreturn();\n", message),
+        )
+        .unwrap();
+        fs::write(root.join("src/view/1.agiview"), &view).unwrap();
+        fs::write(root.join("src/sound/3.agisound"), sound).unwrap();
+        fs::write(root.join("src/pic/4.agipic"), r#"{"commands":[]}"#).unwrap();
+        fs::write(
+            root.join("resourceVolumes.json"),
+            r#"[{"number":1,"resources":{"LOGIC":[2],"VIEW":[1],"SOUND":[],"PIC":[4]}}]"#,
+        )
+        .unwrap();
+
+        let config = ProjectConfig::new(agi_version.clone(), "GAME".to_string());
+        let result = Project::new(root.clone(), Some(config.clone())).build();
+        assert!(result.is_ok(), "{}", result.err().unwrap());
+
+        let built = Project::new(root.join("build"), Some(config));
+        let read = |resource_type, resource_number| {
+            built
+                .read_resource_data(resource_type, resource_number)
+                .map(|resource| resource.data)
+                .map_err(|error| error.to_string())
+                .unwrap()
+        };
+
+        assert_eq!(read(ResourceType::VIEW, 1), view);
+        assert_eq!(read(ResourceType::SOUND, 3), sound);
+        let picture: Picture = serde_json::from_str(r#"{"commands":[]}"#).unwrap();
+        assert_eq!(
+            read(ResourceType::PIC, 4),
+            picture
+                .encode_to_vec(agi_version.major == AGIMajorVersion::AGI3)
+                .ok()
+                .unwrap()
+        );
+        assert!(!read(ResourceType::LOGIC, 0).is_empty());
+        let logic = built.decode_logic(2).ok().unwrap();
+        assert!(logic.messages.values().any(|found| *found == message));
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn test_read_back_built_agi2_resources() {
+        build_and_read_back(AGIVersion::default_v2(), "agi2");
+    }
+
+    #[test]
+    fn test_read_back_built_agi3_resources() {
+        build_and_read_back(AGIVersion::default_v3(), "agi3");
     }
 
     #[test]

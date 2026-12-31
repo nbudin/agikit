@@ -182,6 +182,17 @@ pub struct EncodedResourceVolumeCollection {
 }
 
 impl EncodedResourceVolumeCollection {
+    /// Records in each resource header which volume the resource was packed into. The data must
+    /// start with resource headers.
+    pub fn set_header_volume_numbers(&mut self) {
+        for volume in self.volumes.values_mut() {
+            for resource in volume.encoded_resources.iter_mut() {
+                // the high bit is the AGI3 compressed picture flag
+                resource.data[2] = (resource.data[2] & 0x80) | volume.volume_number;
+            }
+        }
+    }
+
     pub fn build_dir_entries(&self) -> Vec<DirEntry> {
         self.volumes
             .values()
