@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{
-    agi_version::{AGIMajorVersion, AGIVersion},
+    agi_version::{AGIMajorVersion, AGIPlatform, AGIVersion},
     resources::file_provider::FileProvider,
 };
 
@@ -38,8 +38,13 @@ impl ProjectConfig {
 impl ProjectConfig {
     pub fn detect_with_version<FP: FileProvider>(
         file_provider: &FP,
-        version: AGIVersion,
+        mut version: AGIVersion,
     ) -> Option<Self> {
+        // the instrument samples that only the Apple IIgs releases of AGI games come with
+        if file_provider.exists("SIERRASTANDARD") {
+            version.platform = AGIPlatform::Apple2GS;
+        }
+
         match &version.major {
             AGIMajorVersion::AGI2 => Some(Self {
                 agi_version: version,
@@ -128,5 +133,41 @@ mod js {
             .map_err(|e| format!("Failed to write project config: {}", e))?;
         let data_array = Uint8Array::from(json.as_bytes());
         Ok(Buffer::from(data_array.buffer()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_apple2gs_games_by_their_instrument_samples() {
+        let directory = std::env::temp_dir().join(format!("agikit-iigs-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let detect = || {
+            ProjectConfig::detect_with_version(&directory, AGIVersion::default_v2())
+                .unwrap()
+                .agi_version
+                .platform
+        };
+
+        assert_eq!(detect(), AGIPlatform::Dos);
+        std::fs::write(directory.join("SIERRASTANDARD"), []).unwrap();
+        assert_eq!(detect(), AGIPlatform::Apple2GS);
+
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn only_records_the_platform_in_project_files_when_it_is_not_dos() {
+        let dos = r#"{"agiVersion":{"major":3,"minor":2149},"gameId":"GR"}"#;
+        let apple2gs =
+            r#"{"agiVersion":{"major":3,"minor":2149,"platform":"apple2gs"},"gameId":"GR"}"#;
+
+        for (json, platform) in [(dos, AGIPlatform::Dos), (apple2gs, AGIPlatform::Apple2GS)] {
+            let config: ProjectConfig = serde_json::from_str(json).unwrap();
+            assert_eq!(config.agi_version.platform, platform);
+            assert_eq!(serde_json::to_string(&config).unwrap(), json);
+        }
     }
 }
