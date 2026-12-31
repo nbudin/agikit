@@ -1,9 +1,9 @@
 use std::{
     fmt::Display,
-    io::{Read, Seek, SeekFrom},
+    io::{Cursor, Read, Seek, SeekFrom},
 };
 
-use bitstream_io::{BitRead, BitReader, Endianness};
+use bitstream_io::{BigEndian, BitRead, BitReader, Endianness};
 #[cfg(feature = "js")]
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 
@@ -329,16 +329,27 @@ impl DecodeBitstream<'_> for Picture {
     }
 }
 
+impl Picture {
+    /// Reads the contents of a .agipic file, which holds either JSON or a binary picture resource
+    pub fn from_source(data: &[u8], compress_color_numbers: bool) -> Result<Self, DecodingError> {
+        // a binary picture starts with a command opcode, which JSON can't
+        if data.first().is_some_and(|byte| *byte >= 0xf0) {
+            Self::decode_bitstream(
+                &mut BitReader::endian(Cursor::new(data), BigEndian),
+                compress_color_numbers,
+            )
+        } else {
+            serde_json::from_slice(data).map_err(DecodingError::SerdeJsonError)
+        }
+    }
+}
+
 #[cfg(feature = "js")]
 #[wasm_bindgen(js_name = "readPictureResource")]
 pub fn read_picture_resource(
     data: Buffer,
     #[wasm_bindgen(js_name = "compressColorNumbers")] compress_color_numbers: bool,
 ) -> Result<Picture, JsValue> {
-    use std::io::Cursor;
-
-    use bitstream_io::BigEndian;
-
     let data_vec = Vec::from(data);
     let mut cursor = Cursor::new(data_vec);
     Picture::decode_bitstream(

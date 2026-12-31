@@ -64,6 +64,35 @@ mod tests {
     }
 
     #[test]
+    fn reads_binary_and_json_sources() {
+        // the two AGI versions store color numbers differently
+        for (compress_color_numbers, binary) in [
+            (false, vec![0xf0, 0x04, 0xf6, 10, 20, 30, 40, 0xff]),
+            (true, vec![0xf0, 0x4f, 0x60, 0xa1, 0x41, 0xe2, 0x8f, 0xf0]),
+        ] {
+            let picture = Picture::from_source(&binary, compress_color_numbers).unwrap();
+            let json = serde_json::to_vec(&picture).unwrap();
+
+            for source in [&binary, &json] {
+                let mut encoded = vec![];
+                Picture::from_source(source, compress_color_numbers)
+                    .unwrap()
+                    .encode_bitstream(
+                        &mut BitWriter::endian(&mut encoded, BigEndian),
+                        compress_color_numbers,
+                    )
+                    .unwrap();
+                assert_eq!(encoded, binary);
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_a_truncated_binary_source() {
+        assert!(Picture::from_source(&[0xf0], false).is_err());
+    }
+
+    #[test]
     fn smoke_test_agiv2() {
         let pic_data = uriquest()
             .read_resource_data(ResourceType::PIC, 10)
