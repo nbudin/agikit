@@ -11,7 +11,7 @@
     "lib": ["ES2020.Promise", "ES2020"],
     "strictNullChecks": true,
     "outDir": "dist",
-    "rootDirs": ["pkg", "src"],
+    "rootDirs": ["pkg", "dist/pkg", "src"],
     "baseUrl": ".",
     "resolveJsonModule": true,
     "paths": {
