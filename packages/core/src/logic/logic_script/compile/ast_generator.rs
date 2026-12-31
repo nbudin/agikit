@@ -615,9 +615,10 @@ impl LogicScriptASTGenerator {
                     .collect(),
             },
             self.label_map,
+            // scripts and bytecode number messages from 1, but LogicMessages is indexed from 0
             self.messages_by_number
                 .into_iter()
-                .map(|(number, message)| (number as u8, message))
+                .filter_map(|(number, message)| Some((number.checked_sub(1)? as u8, message)))
                 .collect(),
         ))
     }
