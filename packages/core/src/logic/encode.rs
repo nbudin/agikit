@@ -6,6 +6,8 @@ use std::{
     rc::Rc,
 };
 
+use oem_cp::{code_table::ENCODING_TABLE_CP437, encode_string_checked};
+
 use crate::{
     data_encoding::WriteHeterogeneousData,
     logic::{
@@ -76,14 +78,21 @@ impl Encode<'_> for LogicMessages {
         let message_buffers: Vec<Vec<u8>> = (0..=*max_message_id)
             .into_iter()
             .map(|id| {
-                let message = self.get(&id);
-                if let Some(message) = message {
-                    format!("{}\0", message).as_bytes().to_vec()
-                } else {
-                    vec![0]
-                }
+                let Some(message) = self.get(&id) else {
+                    return Ok(vec![0]);
+                };
+                // Messages are in the game font's character set, code page 437
+                let mut buffer =
+                    encode_string_checked(message, &ENCODING_TABLE_CP437).ok_or_else(|| {
+                        EncodingError::UnencodableData(format!(
+                            "Message {} has characters that are not in code page 437: {message}",
+                            id as u16 + 1
+                        ))
+                    })?;
+                buffer.push(0);
+                Ok(buffer)
             })
-            .collect();
+            .collect::<Result<_, EncodingError>>()?;
         let text_section: Vec<u8> = if encrypt {
             let mut encrypted_messages: Vec<u8> = vec![];
             let mut cursor = Cursor::new(&mut encrypted_messages);

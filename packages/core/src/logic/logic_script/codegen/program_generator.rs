@@ -418,11 +418,15 @@ impl<'a> LogicScriptProgramGenerator<'a> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        logic::logic_script::codegen::{
-            context::LogicScriptCodeGenerationContext,
-            program_generator::LogicScriptProgramGenerator,
+        agi_version::AGIVersion,
+        logic::{
+            LogicProgram,
+            logic_script::codegen::{
+                context::LogicScriptCodeGenerationContext,
+                program_generator::LogicScriptProgramGenerator,
+            },
         },
-        resources::file_provider::FileProvider,
+        resources::{decode::Decode, file_provider::FileProvider},
         test_data::uriquest,
     };
 
@@ -457,6 +461,26 @@ mod tests {
                 assert_eq!(expected, generated_script);
             }
         };
+    }
+
+    #[test]
+    fn test_empty_if_body() {
+        // if (isset(f1)) {} return: both branches of the condition lead to the same place
+        let data = [8, 0, 0xff, 0x07, 1, 0xff, 0, 0, 0x00, 0x00, 0, 2, 0];
+        let logic = LogicProgram::decode_from_bytes(&data, (&AGIVersion::new(2, 917), true))
+            .expect("Failed to decode logic program");
+        let word_list = uriquest()
+            .decode_word_list()
+            .expect("Failed to decode word list");
+        let context = LogicScriptCodeGenerationContext::try_from_program(&logic, &word_list)
+            .expect("Failed to create code generation context");
+
+        let script = LogicScriptProgramGenerator::new(&context)
+            .generate_logic_script(&logic.messages)
+            .expect("Failed to generate script");
+
+        assert!(script.contains("if (f1)"), "{script}");
+        assert!(script.contains("return();"), "{script}");
     }
 
     logic_smoke_test!(logic_0_test, 0);

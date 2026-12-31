@@ -1,5 +1,7 @@
 use std::{collections::HashMap, fmt::Display, io::SeekFrom};
 
+use oem_cp::{code_table::DECODING_TABLE_CP437, decode_string_complete_table};
+
 use crate::{
     agi_version::AGIVersion,
     data_encoding::ReadHeterogeneousData,
@@ -69,8 +71,12 @@ impl<'opt> Decode<'opt> for LogicMessages {
             message_section_reader.seek(SeekFrom::Start(
                 text_offset as u64 + message_offset as u64 + 1,
             ))?;
-            let message = message_section_reader.read_null_terminated_string()?;
-            messages.insert(message_index, message);
+            // Messages are in the game font's character set, code page 437
+            let message = message_section_reader.read_null_terminated_bytes()?;
+            messages.insert(
+                message_index,
+                decode_string_complete_table(&message, &DECODING_TABLE_CP437),
+            );
         }
 
         Ok(messages)
@@ -308,6 +314,35 @@ mod tests {
         .ok()
         .unwrap();
         assert_eq!(decoded.messages, program.messages);
+    }
+
+    #[test]
+    fn test_round_trip_code_page_437_message() {
+        // Box drawing, as used by Gold Rush, and an accented letter
+        let message = "\u{2553}\u{2565}\u{2500}\u{2556}\u{2551} caf\u{e9}";
+        round_trip_v3(message, false);
+        round_trip_v3(&message.repeat(20), true);
+    }
+
+    #[test]
+    fn test_decode_code_page_437_bytes() {
+        // text offset, message count, end of messages, one message offset, then the message
+        let data = [0, 0, 1, 8, 0, 4, 0, 0xd6, 0xc4, 0xb7, 0];
+        let program = LogicProgram::decode_from_bytes(&data, (&AGIVersion::new(3, 2149), true))
+            .expect("Failed to decode logic program");
+        assert_eq!(
+            program.messages.get(&0).unwrap(),
+            "\u{2553}\u{2500}\u{2556}"
+        );
+    }
+
+    #[test]
+    fn test_encode_message_outside_code_page_437() {
+        let program = LogicProgram {
+            instructions: vec![],
+            messages: [(0, "\u{2019}".to_string())].into(),
+        };
+        assert!(encode_v3_logic_resource(&program, 0).is_err());
     }
 
     #[test]

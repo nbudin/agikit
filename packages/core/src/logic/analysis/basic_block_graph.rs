@@ -386,7 +386,9 @@ pub fn remove_empty_block(
                 }
 
                 for (_, source_id, weight) in incoming_edge_data {
-                    graph.update_edge(source_id, next_block_id, weight);
+                    // add_edge rather than update_edge: the source may already reach the target by
+                    // its other branch, and both edges have to survive
+                    graph.add_edge(source_id, next_block_id, weight);
                 }
                 graph.remove_node(block_id);
 
@@ -406,6 +408,11 @@ pub fn concatenate_linear_blocks(
     if let Some(BasicBlock::SinglePath(block)) = block {
         if block.label.is_some() {
             // this block might be referenced by a jump
+            return OptimizationResult::Unchanged;
+        }
+
+        if graph.edges_directed(block_id, Direction::Incoming).count() != 1 {
+            // other blocks also lead here, so it can't be folded into any one of them
             return OptimizationResult::Unchanged;
         }
 
@@ -450,8 +457,8 @@ mod tests {
             analysis::{
                 ast::{LogicAST, LogicASTNodeMetadata, LogicCommandNode},
                 basic_block_graph::{
-                    BasicBlock, BasicBlockEdgeType, BasicBlockGraph, SinglePathBasicBlock,
-                    concatenate_linear_blocks, remove_empty_block,
+                    BasicBlock, BasicBlockEdgeType, BasicBlockGraph, ConditionalBasicBlock,
+                    SinglePathBasicBlock, concatenate_linear_blocks, remove_empty_block,
                 },
                 optimization::{DirectedNeighborEdgeUtils, Optimizable},
             },
@@ -558,6 +565,60 @@ mod tests {
             );
         };
         assert_eq!(2, block1.commands.len());
+    }
+
+    #[test]
+    fn test_remove_empty_block_keeps_both_branches_to_the_same_target() {
+        let mut graph = StableDiGraph::<BasicBlock, BasicBlockEdgeType>::new();
+        let if_id = graph.add_node(BasicBlock::Conditional(ConditionalBasicBlock {
+            label: None,
+            conditions: vec![],
+        }));
+        let empty_id = graph.add_node(BasicBlock::SinglePath(SinglePathBasicBlock {
+            commands: vec![],
+            label: None,
+        }));
+        let target_id = graph.add_node(BasicBlock::SinglePath(SinglePathBasicBlock {
+            commands: vec![build_increment_command_node(1)],
+            label: Some("Address1".to_string()),
+        }));
+        graph.add_edge(if_id, target_id, BasicBlockEdgeType::IfThen);
+        graph.add_edge(if_id, empty_id, BasicBlockEdgeType::IfElse);
+        graph.add_edge(empty_id, target_id, BasicBlockEdgeType::Next);
+
+        assert!(remove_empty_block(&mut graph, empty_id).is_changed());
+
+        for edge_type in [BasicBlockEdgeType::IfThen, BasicBlockEdgeType::IfElse] {
+            assert_eq!(
+                Some(target_id),
+                graph.directed_neighbor_node_id_of_type(if_id, Direction::Outgoing, edge_type),
+                "Missing {edge_type:?} edge",
+            );
+        }
+    }
+
+    #[test]
+    fn test_concatenate_linear_blocks_leaves_join_points_alone() {
+        let mut graph = StableDiGraph::<BasicBlock, BasicBlockEdgeType>::new();
+        let if_id = graph.add_node(BasicBlock::Conditional(ConditionalBasicBlock {
+            label: None,
+            conditions: vec![],
+        }));
+        let then_id = graph.add_node(BasicBlock::SinglePath(SinglePathBasicBlock {
+            commands: vec![build_increment_command_node(1)],
+            label: None,
+        }));
+        let join_id = graph.add_node(BasicBlock::SinglePath(SinglePathBasicBlock {
+            commands: vec![build_increment_command_node(3)],
+            label: None,
+        }));
+        graph.add_edge(if_id, then_id, BasicBlockEdgeType::IfThen);
+        graph.add_edge(if_id, join_id, BasicBlockEdgeType::IfElse);
+        graph.add_edge(then_id, join_id, BasicBlockEdgeType::Next);
+
+        assert!(!concatenate_linear_blocks(&mut graph, join_id).is_changed());
+        assert_eq!(3, graph.node_count());
+        assert_eq!(3, graph.edge_count());
     }
 
     #[test]

@@ -24,6 +24,7 @@ pub trait ReadHeterogeneousData: Read + Seek {
         Ok(value as i16)
     }
     fn read_null_terminated_string(&mut self) -> Result<String, io::Error>;
+    fn read_null_terminated_bytes(&mut self) -> Result<Vec<u8>, io::Error>;
 }
 
 impl<T: Read + Seek> ReadHeterogeneousData for T {
@@ -58,6 +59,12 @@ impl<T: Read + Seek> ReadHeterogeneousData for T {
     }
 
     fn read_null_terminated_string(&mut self) -> Result<String, io::Error> {
+        let bytes = self.read_null_terminated_bytes()?;
+        Ok(String::from_utf8(bytes)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?)
+    }
+
+    fn read_null_terminated_bytes(&mut self) -> Result<Vec<u8>, io::Error> {
         let mut bytes: Vec<u8> = Vec::new();
         loop {
             let byte = self.read_u8()?;
@@ -66,8 +73,7 @@ impl<T: Read + Seek> ReadHeterogeneousData for T {
             }
             bytes.push(byte);
         }
-        Ok(String::from_utf8(bytes)
-            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?)
+        Ok(bytes)
     }
 }
 
