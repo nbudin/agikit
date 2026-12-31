@@ -250,6 +250,14 @@ impl LogicScriptASTGenerator {
             },
             ParsedLogicArgument::Identifier(identifier) => {
                 let Some(mapping) = self.identifiers.get(&identifier.name) else {
+                    // the decompiler writes wNNN for a word that isn't in the word list, and
+                    // word numbers go well beyond the range of the built-in identifiers
+                    if argument_type == AGICommandArgType::Word
+                        && let Some(Ok(number)) = identifier.name.strip_prefix('w').map(str::parse)
+                    {
+                        return Ok(number);
+                    }
+
                     return Err(ASTGenerationError::UnknownIdentifier(
                         identifier.name.clone(),
                     ));
