@@ -4,14 +4,24 @@
   "homepage": "https://github.com/nbudin/agikit",
   "type": "module",
   "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "webpack": "./dist/src/index.js",
+      "node": "./dist/node/src/index.js",
+      "default": "./dist/src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "author": {
     "name": "Nat Budin",
     "email": "natbudin@gmail.com",
     "url": "https://github.com/nbudin"
   },
   "scripts": {
-    "build": "wasm-pack build --target bundler --out-dir dist/pkg && tsc --build",
-    "prepare": "wasm-pack build --target bundler --out-dir dist/pkg && tsc --build",
+    "build": "wasm-pack build --target bundler --out-dir dist/pkg && wasm-pack build --target nodejs --out-dir dist/node/pkg && tsc --build && rm -rf dist/node/src && cp -R dist/src dist/node/src",
+    "prepare": "wasm-pack build --target bundler --out-dir dist/pkg && wasm-pack build --target nodejs --out-dir dist/node/pkg && tsc --build && rm -rf dist/node/src && cp -R dist/src dist/node/src",
     "test": "cargo test && jest"
   },
   "dependencies": {

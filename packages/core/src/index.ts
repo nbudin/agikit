@@ -7,10 +7,10 @@ import {
   getDefaultProjectConfig,
   getTestCommands,
   getTestCommandsByName,
-} from '../pkg/agikit_core';
+} from '../pkg/agikit_core.js';
 
 export const EGAPalette: ColorPalette = egaPalette();
-export * from '../pkg/agikit_core';
+export * from '../pkg/agikit_core.js';
 
 export const agiCommands = getAGICommands();
 export const testCommands = getTestCommands();
