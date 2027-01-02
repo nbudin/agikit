@@ -1,14 +1,16 @@
-use std::{
-    collections::HashSet,
-    io::{Cursor, SeekFrom},
-};
+#[cfg(feature = "js")]
+use std::io::Cursor;
+use std::{collections::HashSet, io::SeekFrom};
 
+#[cfg(feature = "js")]
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
+#[cfg(feature = "js")]
 use web_sys::js_sys::Uint8Array;
 
+#[cfg(feature = "js")]
+use crate::buffer::Buffer;
 use crate::{
-    buffer::Buffer, data_encoding::ReadHeterogeneousData, resources::decode::Decode,
-    word_list::WordListEntry,
+    data_encoding::ReadHeterogeneousData, resources::decode::Decode, word_list::WordListEntry,
 };
 
 use super::WordList;
@@ -23,7 +25,7 @@ impl Decode<'_> for WordList {
     where
         Self: Sized,
     {
-        let mut word_list = WordList::new();
+        let mut word_list = WordList::default();
         data.seek(SeekFrom::Start(52))?; // skip header
 
         let mut previous_word: Vec<char> = vec![];
@@ -70,7 +72,8 @@ impl Decode<'_> for WordList {
     }
 }
 
-#[wasm_bindgen(js_name = readWordsTok)]
+#[cfg(feature = "js")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = readWordsTok))]
 pub fn read_words_tok(data: Buffer) -> Result<WordList, JsValue> {
     let data_array = Uint8Array::new(&data);
     let data_vec = data_array.to_vec();

@@ -398,7 +398,8 @@ fn resolve_nodes(
     }
 }
 
-#[cfg(test)]
+// the test writes the tree as a graph, which needs the "dot" feature
+#[cfg(all(test, feature = "dot"))]
 mod tests {
 
     use std::{fs::File, io::Write};

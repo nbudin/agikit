@@ -18,7 +18,7 @@ use crate::{
 pub fn format_logic_script(source: &str) -> Result<String, CompilationError> {
     let program = parse_logic_script_raw(source, &AGIVersion::default_v3())?;
 
-    let word_list = WordList::new();
+    let word_list = WordList::default();
     let messages = HashMap::new();
     let context = AsmCodeGenerationContext {
         word_list: &word_list,
@@ -33,7 +33,7 @@ pub fn format_logic_script(source: &str) -> Result<String, CompilationError> {
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen(js_name = "formatLogicScript")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = "formatLogicScript"))]
 pub fn js_format_logic_script(source: &str) -> Result<String, String> {
     format_logic_script(source).map_err(|err| format!("{}", err))
 }

@@ -1,22 +1,23 @@
 use std::{collections::HashMap, fmt::Display};
 
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::word_list::{WordList, WordListEntry};
 
 #[derive(Debug, Clone)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct WordListSyntaxError {
     pub line: usize,
     pub column: usize,
     pub offset: usize,
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub message: String,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl WordListSyntaxError {
-    #[wasm_bindgen(constructor)]
+    #[cfg_attr(feature = "js", wasm_bindgen(constructor))]
     pub fn new(message: String, line: usize, column: usize, offset: usize) -> WordListSyntaxError {
         WordListSyntaxError {
             line,
@@ -157,7 +158,7 @@ fn format_word(word: &str) -> String {
     }
 }
 
-#[wasm_bindgen(js_name = exportWords)]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = exportWords))]
 pub fn export_words(word_list: &WordList) -> String {
     let mut word_numbers = word_list.words.keys().copied().collect::<Vec<_>>();
     word_numbers.sort_unstable();
@@ -177,7 +178,7 @@ pub fn export_words(word_list: &WordList) -> String {
         .join("\n")
 }
 
-#[wasm_bindgen(js_name = parseWordList)]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = parseWordList))]
 pub fn parse_word_list(input: &str) -> Result<WordList, WordListSyntaxError> {
     match words_txt_parser::word_declarations(input) {
         Ok(declarations) => Ok(WordList {

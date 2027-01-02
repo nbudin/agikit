@@ -3,6 +3,7 @@ use std::{
     io::{Cursor, Read, Seek, SeekFrom},
 };
 
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{
@@ -15,14 +16,14 @@ use crate::{
     },
 };
 
-#[wasm_bindgen(skip_typescript)]
+#[cfg_attr(feature = "js", wasm_bindgen(skip_typescript))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DirEntry {
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub resource_type: ResourceType,
-    #[wasm_bindgen(js_name = "resourceNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "resourceNumber"))]
     pub resource_number: ResourceNumber,
-    #[wasm_bindgen(js_name = "volumeNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "volumeNumber"))]
     pub volume_number: u8,
     pub offset: u32,
 }
@@ -400,7 +401,7 @@ export class DirEntry {
             .collect::<Result<HashMap<_, _>, _>>()
     }
 
-    #[wasm_bindgen(js_name = "readDirData", skip_typescript)]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "readDirData", skip_typescript))]
     pub fn js_read_dir_data(
         #[wasm_bindgen(js_name = "dirData")] dir_data: Buffer,
         #[wasm_bindgen(js_name = "resourceType")] resource_type: &str,
@@ -414,12 +415,13 @@ export class DirEntry {
         Ok(resource_dir_hashmap_to_js_optional_array(resources))
     }
 
+    #[cfg(feature = "js")]
     #[wasm_bindgen(typescript_custom_section)]
     const READ_DIR_DATA_APPEND_CONTENT: &'static str = r#"
 export function readDirData(dirData: Buffer, resourceType: ResourceType): (DirEntry | undefined)[];
 "#;
 
-    #[wasm_bindgen(js_name = "readV2Dir", skip_typescript)]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "readV2Dir", skip_typescript))]
     pub fn js_read_v2_dir(
         path: &str,
         #[wasm_bindgen(js_name = "resourceType")] resource_type: &str,
@@ -432,20 +434,21 @@ export function readDirData(dirData: Buffer, resourceType: ResourceType): (DirEn
         Ok(resource_dir_hashmap_to_js_optional_array(resources))
     }
 
+    #[cfg(feature = "js")]
     #[wasm_bindgen(typescript_custom_section)]
     const READ_V2_DIR_APPEND_CONTENT: &'static str = r#"
 export function readV2Dir(path: string, resourceType: ResourceType): (DirEntry | undefined)[];
 "#;
 
-    #[wasm_bindgen(skip_typescript, js_name = "ResourceDir")]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip_typescript, js_name = "ResourceDir"))]
     pub struct JsResourceDir {
-        #[wasm_bindgen(js_name = "LOGIC", getter_with_clone)]
+        #[cfg_attr(feature = "js", wasm_bindgen(js_name = "LOGIC", getter_with_clone))]
         pub logic: Vec<JsValue>,
-        #[wasm_bindgen(js_name = "PIC", getter_with_clone)]
+        #[cfg_attr(feature = "js", wasm_bindgen(js_name = "PIC", getter_with_clone))]
         pub pic: Vec<JsValue>,
-        #[wasm_bindgen(js_name = "VIEW", getter_with_clone)]
+        #[cfg_attr(feature = "js", wasm_bindgen(js_name = "VIEW", getter_with_clone))]
         pub view: Vec<JsValue>,
-        #[wasm_bindgen(js_name = "SOUND", getter_with_clone)]
+        #[cfg_attr(feature = "js", wasm_bindgen(js_name = "SOUND", getter_with_clone))]
         pub sound: Vec<JsValue>,
     }
 
@@ -494,7 +497,10 @@ export function readV2Dir(path: string, resourceType: ResourceType): (DirEntry |
         }
     }
 
-    #[wasm_bindgen(js_name = "readV2ResourceDirs", skip_typescript)]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(js_name = "readV2ResourceDirs", skip_typescript)
+    )]
     pub fn js_read_v2_resource_dirs(
         file_system: &JsFileSystem,
         game_path: &str,
@@ -508,7 +514,10 @@ export function readV2Dir(path: string, resourceType: ResourceType): (DirEntry |
         Ok(dirs.into())
     }
 
-    #[wasm_bindgen(js_name = "readV3ResourceDirs", skip_typescript)]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(js_name = "readV3ResourceDirs", skip_typescript)
+    )]
     pub fn js_read_v3_resource_dirs(
         file_system: &JsFileSystem,
         game_path: &str,
@@ -524,6 +533,7 @@ export function readV2Dir(path: string, resourceType: ResourceType): (DirEntry |
         Ok(dirs.into())
     }
 
+    #[cfg(feature = "js")]
     #[wasm_bindgen(typescript_custom_section)]
     const READ_RESOURCE_DIRS_APPEND_CONTENT: &'static str = r#"
 export type ResourceDir = Record<ResourceType, (DirEntry | undefined)[]>;
@@ -531,7 +541,7 @@ export function readV2ResourceDirs(fileSystem: FileSystem, gamePath: string): Re
 export function readV3ResourceDirs(fileSystem: FileSystem, gamePath: string, gameId: string): ResourceDir;
 "#;
 
-    #[wasm_bindgen(skip_typescript)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip_typescript))]
     pub fn js_write_v2_dir(entries: Vec<JsValue>) -> Result<Buffer, JsValue> {
         let dir_entries: Vec<DirEntry> = entries
             .into_iter()
@@ -553,12 +563,13 @@ export function readV3ResourceDirs(fileSystem: FileSystem, gamePath: string, gam
         Ok(Buffer::from(buf))
     }
 
+    #[cfg(feature = "js")]
     #[wasm_bindgen(typescript_custom_section)]
     const WRITE_RESOURCE_DIRS_APPEND_CONTENT: &'static str = r#"
 export function writeV2Dir(entries: (DirEntry | undefined)[]): Buffer;
     "#;
 
-    #[wasm_bindgen(js_name = "writeV2DirFiles")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "writeV2DirFiles"))]
     pub fn js_write_v2_dir_files(
         output_path: String,
         resource_dir: JsResourceDir,
@@ -580,7 +591,7 @@ export function writeV2Dir(entries: (DirEntry | undefined)[]): Buffer;
             .map_err(|err| JsValue::from_str(format!("{}", err).as_str()))
     }
 
-    #[wasm_bindgen(js_name = "writeV3DirFile")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "writeV3DirFile"))]
     pub fn js_write_v3_dir_file(
         output_path: String,
         game_id: String,

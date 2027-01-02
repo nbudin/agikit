@@ -2,10 +2,11 @@ use std::fmt::Display;
 
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Copy, Serialize_repr, Deserialize_repr)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[repr(u8)]
 pub enum AGIMajorVersion {
     AGI2 = 2,
@@ -25,7 +26,7 @@ impl From<u8> for AGIMajorVersion {
 /// The computer an interpreter runs on, where that changes how a game's resources are read
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub enum AGIPlatform {
     #[default]
     Dos,
@@ -39,7 +40,7 @@ impl AGIPlatform {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct AGIVersion {
     pub major: AGIMajorVersion,
     pub minor: u32,
@@ -48,9 +49,9 @@ pub struct AGIVersion {
     pub platform: AGIPlatform,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl AGIVersion {
-    #[wasm_bindgen(constructor)]
+    #[cfg_attr(feature = "js", wasm_bindgen(constructor))]
     pub fn new(major: u8, minor: u32) -> Self {
         Self {
             major: AGIMajorVersion::from(major),

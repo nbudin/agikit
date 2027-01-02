@@ -13,6 +13,7 @@ pub mod views;
 pub mod word_list;
 pub mod xor_encryption;
 
+#[cfg(feature = "js")]
 mod buffer;
 
 #[cfg(test)]

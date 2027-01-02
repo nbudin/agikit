@@ -5,7 +5,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
+#[cfg(feature = "js")]
 use tsify::Tsify;
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::resources::{ResourceType, dirs::DirEntry, encode::Encode};
@@ -32,16 +34,18 @@ impl Display for PackingError {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Tsify)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct ExplicitVolumeResourceReference {
     pub resource_type: ResourceType,
     pub resource_number: u8,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct ExplicitVolumeSpecification {
     pub number: u8,
     pub resources: Vec<ExplicitVolumeResourceReference>,
@@ -125,8 +129,9 @@ impl From<ExplicitVolumeSpecification> for ExplicitVolumeSpecificationFileSectio
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 #[serde_as]
 pub struct EncodedResource {
     pub resource_type: ResourceType,

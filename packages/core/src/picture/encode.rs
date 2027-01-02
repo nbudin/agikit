@@ -201,7 +201,7 @@ impl EncodeResource<'_> for Picture {
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen(js_name = "buildPicture")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = "buildPicture"))]
 pub fn build_picture(
     picture_resource: Picture,
     compress_color_numbers: bool,

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 pub mod decode;
@@ -6,21 +7,21 @@ pub mod encode;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct ObjectListEntry {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub name: String,
-    #[wasm_bindgen(js_name = "startingRoomNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "startingRoomNumber"))]
     pub starting_room_number: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct ObjectList {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub objects: Vec<ObjectListEntry>,
-    #[wasm_bindgen(js_name = "maxAnimatedObjects")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "maxAnimatedObjects"))]
     pub max_animated_objects: u8,
 }
 

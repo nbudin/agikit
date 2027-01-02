@@ -345,7 +345,7 @@ impl Picture {
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen(js_name = "readPictureResource")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = "readPictureResource"))]
 pub fn read_picture_resource(
     data: Buffer,
     #[wasm_bindgen(js_name = "compressColorNumbers")] compress_color_numbers: bool,

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use strum_macros::{AsRefStr, Display, EnumString};
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 pub mod decode;
@@ -14,7 +15,7 @@ pub mod resource_collection;
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, EnumString, AsRefStr, Serialize, Deserialize, Hash, Display,
 )]
-#[wasm_bindgen(skip_typescript)]
+#[cfg_attr(feature = "js", wasm_bindgen(skip_typescript))]
 pub enum ResourceType {
     LOGIC,
     PIC,
@@ -24,6 +25,7 @@ pub enum ResourceType {
 
 pub type ResourceNumber = u16;
 
+#[cfg(feature = "js")]
 #[wasm_bindgen(typescript_custom_section)]
 const TS_APPEND_CONTENT: &'static str = r#"
 export const enum ResourceType {

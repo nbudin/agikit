@@ -1,28 +1,35 @@
+#[cfg(feature = "js")]
 use std::io::Cursor;
 
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "js")]
 use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
+#[cfg(feature = "js")]
 use web_sys::js_sys::Uint8Array;
 
-use crate::{buffer::Buffer, color_palettes::ColorPalette, resources::decode::Decode};
+#[cfg(feature = "js")]
+use crate::buffer::Buffer;
+use crate::color_palettes::ColorPalette;
+#[cfg(feature = "js")]
+use crate::resources::decode::Decode;
 
 use super::cel::{ViewCel, ViewCelData, ViewCelHandle, ViewCelPixelsIterator, render_view_cel};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct ViewLoop {
-    #[wasm_bindgen(js_name = "loopNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "loopNumber"))]
     pub loop_number: u8,
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub cels: Vec<ViewCel>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct AGIView {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub description: Option<String>,
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub loops: Vec<ViewLoop>,
 }
 
@@ -76,7 +83,8 @@ impl AGIView {
     }
 }
 
-#[wasm_bindgen(js_name = "readViewResource")]
+#[cfg(feature = "js")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = "readViewResource"))]
 pub fn read_view_resource(data: Buffer) -> Result<AGIView, JsValue> {
     let data_array = Uint8Array::new(&data);
     let data_vec = data_array.to_vec();
@@ -89,7 +97,7 @@ mod tests {
     use std::io::Cursor;
 
     use crate::{
-        resources::{encode::Encode, file_provider::FileProvider},
+        resources::{decode::Decode, encode::Encode, file_provider::FileProvider},
         test_data::contest2_template_dir,
     };
 

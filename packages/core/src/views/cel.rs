@@ -1,6 +1,7 @@
 use bitfield_struct::bitfield;
 use serde::{Deserialize, Serialize};
 use serde_with::serde_as;
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::color_palettes::ColorPalette;
@@ -25,15 +26,15 @@ pub enum ViewCelData {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct ViewCel {
-    #[wasm_bindgen(js_name = "celNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "celNumber"))]
     pub cel_number: u8,
     pub width: u8,
     pub height: u8,
-    #[wasm_bindgen(js_name = "transparentColor")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "transparentColor"))]
     pub transparent_color: u8,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub data: ViewCelData,
 }
 
@@ -83,14 +84,14 @@ impl<'a> ViewCelHandle<'a> {
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl ViewCel {
-    #[wasm_bindgen(getter = "mirrored")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter = "mirrored"))]
     pub fn is_mirrored(&self) -> bool {
         matches!(self.data, ViewCelData::Mirrored(_))
     }
 
-    #[wasm_bindgen(getter = "mirroredFromLoopNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter = "mirroredFromLoopNumber"))]
     pub fn mirrored_from_loop_number(&self) -> Option<u8> {
         if let ViewCelData::Mirrored(data) = &self.data {
             Some(data.loop_number)

@@ -1,3 +1,4 @@
+#[cfg(feature = "js")]
 use crate::logic::LogicInstruction;
 
 pub mod codegen;

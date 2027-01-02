@@ -1,16 +1,19 @@
-use std::{
-    io::{Read, Seek, Write},
-    str::FromStr,
-};
+use std::io::{Read, Seek, Write};
+#[cfg(feature = "js")]
+use std::str::FromStr;
 
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
+#[cfg(feature = "js")]
 use web_sys::js_sys::{JsString, Uint8Array};
 
+#[cfg(feature = "js")]
 use crate::buffer::Buffer;
 
 pub const AGI_ENCRYPTION_KEY: &str = "Avis Durgan";
 
-#[wasm_bindgen(js_name = getXorEncryptionKey)]
+#[cfg(feature = "js")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = getXorEncryptionKey))]
 pub fn get_xor_encryption_key() -> Buffer {
     Buffer::from_str(
         &JsString::from_str(AGI_ENCRYPTION_KEY).unwrap(),
@@ -158,7 +161,8 @@ impl<'a> Iterator for XorEncryptionIterator<'a> {
     }
 }
 
-#[wasm_bindgen(js_name = xorBuffer)]
+#[cfg(feature = "js")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = xorBuffer))]
 pub fn xor_buffer(
     input: Buffer,
     #[wasm_bindgen(js_name = encryptionKey)] encryption_key: Buffer,
