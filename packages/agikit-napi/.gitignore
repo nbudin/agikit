@@ -6,3 +6,6 @@
 /browser.js
 /agikit.wasip1*
 /vite-test/dist
+/npm
+/artifacts
+*.tgz

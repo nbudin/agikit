@@ -1,18 +1,43 @@
 {
   "name": "@agikit/napi",
   "version": "0.8.2",
-  "private": true,
+  "description": "agikit's Rust core for Node, as native binaries with a wasm fallback",
+  "homepage": "https://github.com/nbudin/agikit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nbudin/agikit.git",
+    "directory": "packages/agikit-napi"
+  },
   "license": "MIT",
   "main": "index.js",
   "browser": "browser.js",
   "types": "index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "browser.js"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "napi": {
     "binaryName": "agikit",
     "targets": [
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin",
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl",
+      "aarch64-unknown-linux-musl",
+      "x86_64-pc-windows-msvc",
       "wasm32-wasip1"
     ],
     "wasm": {
-      "threadlessInitialMemory": 1100
+      "threadlessInitialMemory": 1100,
+      "cpu": false
     }
   },
   "scripts": {

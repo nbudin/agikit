@@ -24,7 +24,7 @@
   "scripts": {
     "prepare": "husky",
     "build": "yarn workspaces foreach -tvpi run build",
-    "publish": "yarn workspaces foreach -tvp --exclude agikit-vscode --exclude root npm publish --access=public && cd packages/agikit-vscode && vsce publish"
+    "publish": "yarn workspaces foreach -tvp --exclude agikit-vscode --exclude root --exclude @agikit/napi npm publish --access=public && cd packages/agikit-vscode && vsce publish"
   },
   "lint-staged": {
     "*.{js,css,md}": "yarn run prettier --write"
