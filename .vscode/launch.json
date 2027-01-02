@@ -10,7 +10,6 @@
       "name": "Launch Extract",
       "skipFiles": ["<node_internals>/**"],
       "cwd": "${workspaceFolder}",
-      "runtimeArgs": ["-r", "${workspaceFolder}/.pnp.cjs"],
       "console": "integratedTerminal",
       "program": "${workspaceFolder}/packages/cli/dist/cli.js",
       "args": ["extract", "/Users/nbudin/Downloads/Operation - Recon", "extracted/oprecon"],
