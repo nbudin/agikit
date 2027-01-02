@@ -30,6 +30,8 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.host }}
+    # builds take a few minutes at most; GitHub would let a hung one run for hours
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -61,7 +63,16 @@ jobs:
         with:
           tool: cargo-zigbuild
       - run: yarn install
+        if: matrix.target != 'x86_64-pc-windows-msvc'
       - run: yarn workspace @agikit/napi exec napi build --platform --release --strip --target ${{ matrix.target }} ${{ matrix.flags }}
+        if: matrix.target != 'x86_64-pc-windows-msvc'
+      # the napi CLI hangs on Windows, taking its own file locks. A native module is only the
+      # library that cargo builds, and the wasm job makes the JavaScript that loads it
+      - run: |
+          cargo build -p agikit-napi --release --target ${{ matrix.target }}
+          cp target/${{ matrix.target }}/release/agikit_napi.dll packages/agikit-napi/agikit.win32-x64-msvc.node
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: bash
       - uses: actions/upload-artifact@v4
         if: matrix.target != 'wasm32-wasip1'
         with:
