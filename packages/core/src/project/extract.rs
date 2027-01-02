@@ -336,8 +336,10 @@ impl<IFP: FileProvider> Project<IFP> {
                 serde_json::to_writer_pretty(&mut output_file, &pic)?;
             }
             ResourceType::VIEW => {
-                let view = self.decode_view(dir_entry.resource_number)?;
-                view.encode(&mut output_file, ())?;
+                // .agiview files hold the resource as it is, so don't decode and re-encode it
+                let resource =
+                    self.read_resource_data(ResourceType::VIEW, dir_entry.resource_number)?;
+                output_file.write_all(&resource.data)?;
             }
             ResourceType::SOUND => {
                 let sound = self.decode_ibmpcjr_sound(dir_entry.resource_number)?;

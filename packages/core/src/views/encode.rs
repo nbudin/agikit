@@ -46,23 +46,20 @@ impl Encode<'_> for ViewCel {
         );
         let encoded_data = encoder.collect::<Vec<u8>>();
 
-        // Per AGI spec, the cel has to have the same length regardless of if it's mirrored or not.  Therefore, we
-        // encode it a second time mirrored, and if the mirrored version is longer, we zero-pad the original data.
-        let mut mirrored_iterator =
-            ViewCelPixelsIterator::new(&data, true, self.width, self.height);
-        let mirrored_encoder = ViewRLEEncoder::new(
-            &mut mirrored_iterator,
-            self.width as usize,
-            self.height as usize,
-            self.transparent_color,
-        );
-        let mirrored_count = mirrored_encoder.count();
-        let target_byte_count = encoded_data.len().max(mirrored_count);
-        let pad_bytes = target_byte_count.saturating_sub(encoded_data.len());
-
         out.write_all(&encoded_data)?;
-        if pad_bytes > 0 {
-            for _ in 0..pad_bytes {
+
+        // A cel that another loop mirrors is rewritten in place, flipped, by the interpreter, so it
+        // needs room for whichever of the two encodings is longer. Other cels need no padding.
+        if mirrored_from_loop_number.is_some() {
+            let mut mirrored_iterator =
+                ViewCelPixelsIterator::new(&data, true, self.width, self.height);
+            let mirrored_encoder = ViewRLEEncoder::new(
+                &mut mirrored_iterator,
+                self.width as usize,
+                self.height as usize,
+                self.transparent_color,
+            );
+            for _ in encoded_data.len()..mirrored_encoder.count() {
                 out.write_u8(0)?;
             }
         }
