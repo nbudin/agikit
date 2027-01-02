@@ -1,0 +1,34 @@
+{
+  "name": "@agikit/napi",
+  "version": "0.8.2",
+  "private": true,
+  "license": "MIT",
+  "main": "index.js",
+  "browser": "browser.js",
+  "types": "index.d.ts",
+  "napi": {
+    "binaryName": "agikit",
+    "targets": [
+      "wasm32-wasip1"
+    ],
+    "wasm": {
+      "threadlessInitialMemory": 1100
+    }
+  },
+  "scripts": {
+    "build:native": "napi build --platform --release",
+    "build:wasm": "napi build --platform --release --target wasm32-wasip1",
+    "test:parity": "node test/parity.cjs",
+    "test:vite": "vite build vite-test"
+  },
+  "dependencies": {
+    "@emnapi/core": "2.0.0-beta.3",
+    "@emnapi/runtime": "2.0.0-beta.3",
+    "@napi-rs/wasm-runtime": "1.3.1"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "3.13.0",
+    "emnapi": "2.0.0-beta.3",
+    "vite": "^5.0.0"
+  }
+}
