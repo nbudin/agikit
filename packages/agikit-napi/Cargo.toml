@@ -1,0 +1,17 @@
+[package]
+name = "agikit-napi"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+agikit-core = { path = "../core" }
+napi = "3"
+napi-derive = "3"
+
+[build-dependencies]
+napi-build = "2"
