@@ -1,0 +1,202 @@
+name: Release
+
+# Builds and tests @agikit/napi and its per-platform packages. It publishes to npm only when
+# started by hand with "publish" checked.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the packages to npm
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Cargo.toml
+      - Cargo.lock
+      - yarn.lock
+      - packages/agikit-napi/**
+      - packages/core/**
+      - packages/logic_command_macros/**
+      - packages/picture_pen_macros/**
+
+permissions:
+  contents: read
+
+env:
+  MACOSX_DEPLOYMENT_TARGET: '10.13'
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.host }}
+    # builds take a few minutes at most; GitHub would let a hung one run for hours
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-apple-darwin, host: macos-latest }
+          - { target: aarch64-apple-darwin, host: macos-latest }
+          # an old glibc, so that the binaries load on older distributions
+          - { target: x86_64-unknown-linux-gnu, host: ubuntu-latest, flags: --use-napi-cross }
+          - { target: aarch64-unknown-linux-gnu, host: ubuntu-latest, flags: --use-napi-cross }
+          - { target: x86_64-unknown-linux-musl, host: ubuntu-latest, flags: -x }
+          - { target: aarch64-unknown-linux-musl, host: ubuntu-latest, flags: -x }
+          - { target: x86_64-pc-windows-msvc, host: windows-latest }
+          - { target: wasm32-wasip1, host: ubuntu-latest }
+    steps:
+      - uses: actions/checkout@v4
+      # setup-node's yarn cache needs the Yarn version from package.json, which corepack provides
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          # Windows doesn't run yarn install, and saving a cache that isn't there fails the job
+          cache: ${{ matrix.target != 'x86_64-pc-windows-msvc' && 'yarn' || '' }}
+      - run: rustup target add ${{ matrix.target }}
+      - uses: mlugg/setup-zig@v2
+        if: contains(matrix.target, 'musl')
+        with:
+          version: 0.15.2
+      - uses: taiki-e/install-action@v2
+        if: contains(matrix.target, 'musl')
+        with:
+          tool: cargo-zigbuild
+      - run: yarn install
+        if: matrix.target != 'x86_64-pc-windows-msvc'
+      - run: yarn workspace @agikit/napi exec napi build --platform --release --strip --target ${{ matrix.target }} ${{ matrix.flags }}
+        if: matrix.target != 'x86_64-pc-windows-msvc'
+      # the napi CLI hangs on Windows, taking its own file locks. A native module is only the
+      # library that cargo builds, and the wasm job makes the JavaScript that loads it
+      - run: |
+          cargo build -p agikit-napi --release --target ${{ matrix.target }}
+          cp target/${{ matrix.target }}/release/agikit_napi.dll packages/agikit-napi/agikit.win32-x64-msvc.node
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: matrix.target != 'wasm32-wasip1'
+        with:
+          name: native-${{ matrix.target }}
+          path: packages/agikit-napi/agikit.*.node
+          if-no-files-found: error
+      # the wasm build also provides the JavaScript that loads every platform
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'wasm32-wasip1'
+        with:
+          name: wasm
+          path: |
+            packages/agikit-napi/agikit.wasm32-wasip1.wasm
+            packages/agikit-napi/agikit.wasip1*
+            packages/agikit-napi/index.js
+            packages/agikit-napi/index.d.ts
+            packages/agikit-napi/browser.js
+          if-no-files-found: error
+
+  test:
+    name: Test ${{ matrix.target }}
+    needs: build
+    runs-on: ${{ matrix.host }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-apple-darwin, host: macos-15-intel }
+          - { target: aarch64-apple-darwin, host: macos-latest }
+          - { target: x86_64-unknown-linux-gnu, host: ubuntu-latest }
+          - { target: aarch64-unknown-linux-gnu, host: ubuntu-24.04-arm }
+          - { target: x86_64-unknown-linux-musl, host: ubuntu-latest, alpine: true }
+          - { target: aarch64-unknown-linux-musl, host: ubuntu-24.04-arm, alpine: true }
+          - { target: x86_64-pc-windows-msvc, host: windows-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm
+          path: packages/agikit-napi
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-${{ matrix.target }}
+          path: packages/agikit-napi
+      - run: node packages/agikit-napi/test/load.cjs
+        if: ${{ !matrix.alpine }}
+      - run: docker run --rm -v "$PWD:/repo" -w /repo "node:$(cat .node-version)-alpine" node packages/agikit-napi/test/load.cjs
+        if: matrix.alpine
+
+  package:
+    name: Package
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'yarn'
+      - run: yarn install
+      - uses: actions/download-artifact@v4
+        with:
+          name: wasm
+          path: packages/agikit-napi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: packages/agikit-napi/artifacts
+          merge-multiple: true
+      - name: Assemble the packages
+        working-directory: packages/agikit-napi
+        run: |
+          cp agikit.wasm32-wasip1.wasm artifacts/
+          yarn napi create-npm-dirs
+          yarn napi artifacts --output-dir artifacts --build-output-dir .
+          # adds the platform packages to optionalDependencies
+          yarn napi pre-publish -t npm --no-gh-release --skip-optional-publish
+          mkdir "$RUNNER_TEMP/tarballs"
+          # the ./ stops npm from reading npm/<platform> as a GitHub repository
+          for dir in . ./npm/*/; do npm pack --pack-destination "$RUNNER_TEMP/tarballs" "$dir"; done
+      - name: Install and load the packages
+        run: |
+          mkdir "$RUNNER_TEMP/install" && cd "$RUNNER_TEMP/install"
+          echo '{"private":true}' > package.json
+          tarballs="$RUNNER_TEMP/tarballs"
+          npm install "$tarballs"/agikit-napi-[0-9]*.tgz "$tarballs"/agikit-napi-linux-x64-gnu-*.tgz "$tarballs"/agikit-napi-wasm32-wasip1-*.tgz
+          node "$GITHUB_WORKSPACE/packages/agikit-napi/test/load.cjs" node_modules/@agikit/napi native
+          NAPI_RS_FORCE_WASI=true node "$GITHUB_WORKSPACE/packages/agikit-napi/test/load.cjs" node_modules/@agikit/napi wasm
+          rm -r node_modules/@agikit/napi-linux-x64-gnu
+          node "$GITHUB_WORKSPACE/packages/agikit-napi/test/load.cjs" node_modules/@agikit/napi wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarballs
+          path: ${{ runner.temp }}/tarballs/*.tgz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to npm
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/wasm')
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write # for npm provenance
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarballs
+          path: tarballs
+      # the platform packages first, so that the main package never points at missing ones
+      - run: |
+          for tarball in ./tarballs/agikit-napi-[a-z]*.tgz ./tarballs/agikit-napi-[0-9]*.tgz; do
+            npm publish "$tarball" --access public --provenance
+          done
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
