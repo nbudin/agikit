@@ -12,6 +12,7 @@ doctest = false
 agikit-core = { path = "../core", default-features = false }
 napi = "3"
 napi-derive = "3"
+log = "0.4"
 
 [build-dependencies]
 napi-build = "2"

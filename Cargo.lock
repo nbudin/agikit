@@ -45,6 +45,7 @@ name = "agikit-napi"
 version = "0.1.0"
 dependencies = [
  "agikit-core",
+ "log",
  "napi",
  "napi-build",
  "napi-derive",

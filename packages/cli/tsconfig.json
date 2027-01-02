@@ -21,6 +21,5 @@
     // only these, so that other packages' hoisted @types stay out
     "types": ["node"]
   },
-  "include": ["src/**/*"],
-  "references": [{ "path": "../core" }]
+  "include": ["src/**/*"]
 }

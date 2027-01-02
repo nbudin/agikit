@@ -1,17 +1,6 @@
-import { detectGame, ExtractConfig, ProjectConfig } from '@agikit/core';
+import { extractGame as agikitExtract, ExtractOptions } from '@agikit/napi';
 import fs from 'fs';
-import { CLILogger } from '../CLILogger';
 
-export function extractGame(
-  srcDir: string,
-  destRoot: string,
-  projectConfig?: ProjectConfig,
-  options?: ExtractConfig,
-): void {
-  const project = detectGame(fs, srcDir);
-  if (projectConfig) {
-    project.config = projectConfig;
-  }
-
-  project.extract(destRoot, options);
+export function extractGame(srcDir: string, destRoot: string, options?: ExtractOptions): void {
+  agikitExtract(fs, srcDir, destRoot, options);
 }

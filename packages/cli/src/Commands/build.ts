@@ -1,8 +1,6 @@
-import { Project } from '@agikit/core';
+import { buildProject as agikitBuild } from '@agikit/napi';
 import fs from 'fs';
-import { CLILogger } from '../CLILogger';
 
 export function buildProject(basePath: string) {
-  const project = new Project(fs, basePath);
-  project.build();
+  agikitBuild(fs, basePath);
 }
