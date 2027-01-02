@@ -24,6 +24,11 @@ agikit build "$work/project"
 # a built game has no project file, so give extract what it uses to recognize one
 cp "$work/project/agikit-project.json" "$work/project/build/"
 agikit extract "$work/project/build" "$work/extracted"
+# a filter picks resources by type as well as number: picture 0 is not there, logic 0 is
+agikit extract "$work/project/build" "$work/picture-only" -p 0
+test ! -e "$work/picture-only/src/logic/0.agilogic"
+agikit extract "$work/project/build" "$work/logic-only" -l 0
+test -s "$work/logic-only/src/logic/0.agilogic"
 grep -q 'You see nothing.' "$work/extracted/src/logic/0.agilogic"
 agikit formatLogic "$work/extracted/src/logic/0.agilogic" > /dev/null
 echo "agikit command: OK"

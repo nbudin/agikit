@@ -9,7 +9,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@agikit/cli@workspace:packages/cli"
   dependencies:
-    "@agikit/core": "npm:^0.8.2"
+    "@agikit/napi": "npm:^0.8.2"
     "@types/color-support": "npm:^1.1.1"
     "@types/jest": "npm:^27.4.0"
     "@types/minimist": "npm:^1.2.2"
@@ -73,7 +73,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@agikit/napi@workspace:packages/agikit-napi":
+"@agikit/napi@npm:^0.8.2, @agikit/napi@workspace:packages/agikit-napi":
   version: 0.0.0-use.local
   resolution: "@agikit/napi@workspace:packages/agikit-napi"
   dependencies:

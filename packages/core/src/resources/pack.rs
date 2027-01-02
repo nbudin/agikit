@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap},
     fmt::Display,
 };
 
@@ -211,7 +211,8 @@ struct VolumePacker {
     volumes: HashMap<u8, EncodedResourceVolume>,
     volume_sizes: HashMap<u8, usize>,
     resources_by_type_and_number: HashMap<(ResourceType, u8), EncodedResource>,
-    to_pack: HashSet<(ResourceType, u8)>,
+    /// Sorted, so that building the same project gives the same volumes every time
+    to_pack: BTreeSet<(ResourceType, u8)>,
 }
 
 impl VolumePacker {
@@ -224,7 +225,7 @@ impl VolumePacker {
         let to_pack = resources_by_type_and_number
             .keys()
             .cloned()
-            .collect::<HashSet<_>>();
+            .collect::<BTreeSet<_>>();
 
         Self {
             max_volume_size,

@@ -9,6 +9,24 @@ const bindgen = require('../../core/dist/node/pkg/agikit_core.js');
 const native = require('../index.js');
 assert(!native.__napiBindingTarget?.startsWith('wasm'), 'the native module is not built: yarn build:native');
 
+const extractors = {
+  native: (fileSystem, from, to, only) =>
+    native.extractGame(fileSystem, from, to, only && { onlyResources: only }),
+  napiWasm: (fileSystem, from, to, only) =>
+    require('../agikit.wasip1.cjs').extractGame(fileSystem, from, to, only && { onlyResources: only }),
+  bindgen: (fileSystem, from, to, only) => {
+    const config =
+      only &&
+      new bindgen.ExtractConfig(
+        false,
+        only.map(
+          (r) => new bindgen.ResourceToExtract(bindgen.ResourceType[r.resourceType], r.resourceNumber),
+        ),
+      );
+    bindgen.detectGame(fileSystem, from).extract(to, config);
+  },
+};
+
 const backends = {
   native,
   napiWasm: require('../agikit.wasip1.cjs'),
@@ -24,6 +42,8 @@ const source = {
   'words.txt': '0: a the\n1: anyword\n2: look',
   'object.json': '{"objects": [], "maxAnimatedObjects": 23}',
   'src/logic/0.agilogic': 'if (said("look")) {\n  print("You see nothing.");\n}\nreturn();\n',
+  // several resources, so that a random order in the volumes would show up as a difference
+  ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`src/logic/${n}.agilogic`, `print("${n}");\nreturn();\n`])),
 };
 function project(name) {
   const root = path.join(work, name);
@@ -65,6 +85,7 @@ class MemoryFs {
 }
 
 const results = {};
+const loggers = { native, napiWasm: backends.napiWasm, bindgen };
 for (const [name, backend] of Object.entries(backends)) {
   const root = project(name);
   backend.buildProject(fs, root);
@@ -82,9 +103,48 @@ for (const [name, backend] of Object.entries(backends)) {
   assert.throws(() => backend.buildProject(readOnly, '/mem'), (e) => /EROFS/.test(String(e)), `${name}: failed write`);
   assert.throws(() => backend.formatLogicScript('if ('), `${name}: syntax error`);
 
-  results[name] = { built: built(root), formatted: backend.formatLogicScript(source['src/logic/0.agilogic']) };
+  // extraction of the game just built, with everything and with a filter, and what it logs
+  const messages = [];
+  const log = (level) => (message) => messages.push(`${level} ${message}`);
+  loggers[name].setLogger({ error: log('error'), warn: log('warn'), log: log('log') });
+  const game = new MemoryFs('/game');
+  game.files = new Map(
+    Object.entries(built(root)).map(([f, data]) => [`/game/${f}`, data]),
+  ).set('/game/agikit-project.json', Buffer.from(source['agikit-project.json']));
+  const extracted = (only) => {
+    const before = new Set(game.files.keys());
+    extractors[name](game, '/game', '/out', only);
+    const added = [...game.files.keys()].filter((f) => !before.has(f)).sort();
+    const files = Object.fromEntries(added.map((f) => [f, game.files.get(f).toString('base64')]));
+    added.forEach((f) => game.files.delete(f));
+    return files;
+  };
+  const everything = extracted();
+  assert(everything['/out/src/logic/0.agilogic'], `${name}: extracted logic`);
+  const pictureOnly = extracted([{ resourceType: 'PIC', resourceNumber: 0 }]);
+  assert(!pictureOnly['/out/src/logic/0.agilogic'], `${name}: filtered by resource type`);
+  const logicOnly = extracted([{ resourceType: 'LOGIC', resourceNumber: 0 }]);
+  assert(logicOnly['/out/src/logic/0.agilogic'], `${name}: filtered by resource number`);
+  assert(messages.some((m) => m.startsWith('log Extracting LOGIC 0')), `${name}: logging`);
+
+  // a logger that throws must not stop the work or leave its exception behind
+  if (name !== 'bindgen') {
+    const fail = () => {
+      throw new Error('logger failed');
+    };
+    loggers[name].setLogger({ error: fail, warn: fail, log: fail });
+    assert.deepStrictEqual(extracted(), everything, `${name}: failing logger`);
+  }
+
+  results[name] = {
+    built: built(root),
+    formatted: backend.formatLogicScript(source['src/logic/0.agilogic']),
+    extracted: { everything, pictureOnly, logicOnly },
+    // resources are read in no fixed order
+    messages: messages.sort(),
+  };
 }
 assert.deepStrictEqual(results.native, results.bindgen);
 assert.deepStrictEqual(results.napiWasm, results.bindgen);
 fs.rmSync(work, { recursive: true });
-console.log(`all three builds agree on ${Object.keys(results.bindgen.built).join(', ')} and formatting`);
+console.log(`all three builds agree on ${Object.keys(results.bindgen.built).join(', ')} and formatting, extraction and logging`);

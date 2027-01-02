@@ -16,6 +16,7 @@
     }
   },
   "scripts": {
+    "build": "napi build --platform --release && napi build --platform --release --target wasm32-wasip1",
     "build:native": "napi build --platform --release",
     "build:wasm": "napi build --platform --release --target wasm32-wasip1",
     "test:parity": "node test/parity.cjs",

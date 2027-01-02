@@ -13,7 +13,19 @@ pub mod pack;
 pub mod resource_collection;
 
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, EnumString, AsRefStr, Serialize, Deserialize, Hash, Display,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    EnumString,
+    AsRefStr,
+    Serialize,
+    Deserialize,
+    Hash,
+    Display,
 )]
 #[cfg_attr(feature = "js", wasm_bindgen(skip_typescript))]
 pub enum ResourceType {

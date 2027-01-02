@@ -1,4 +1,4 @@
-import { formatLogicScript as agikitFormat } from '@agikit/core';
+import { formatLogicScript as agikitFormat } from '@agikit/napi';
 import { readFileSync } from 'fs';
 
 export function formatLogicScript(inputFilePath: string): void {

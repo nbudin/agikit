@@ -1,6 +1,6 @@
 #!/usr/bin/env ts-node-script
 
-import { ExtractConfig, ResourceToExtract, ResourceType, setLogger } from '@agikit/core';
+import { ResourceToExtract, ResourceType, setLogger } from '@agikit/napi';
 import parseArgs, { ParsedArgs } from 'minimist';
 import { CLILogger } from './CLILogger';
 import { buildProject } from './Commands/build';
@@ -15,11 +15,8 @@ function parseResourcesToExtract(
     return [];
   }
 
-  if (Array.isArray(arg)) {
-    return arg.map((number) => new ResourceToExtract(resourceType, Number.parseInt(number, 10)));
-  }
-
-  return [new ResourceToExtract(resourceType, Number.parseInt(arg, 10))];
+  const numbers = Array.isArray(arg) ? arg : [arg];
+  return numbers.map((number) => ({ resourceType, resourceNumber: Number.parseInt(number, 10) }));
 }
 
 const commandRunners: { [cmd: string]: (args: ParsedArgs) => void } = {
@@ -43,12 +40,10 @@ const commandRunners: { [cmd: string]: (args: ParsedArgs) => void } = {
         ...parseResourcesToExtract(ResourceType.SOUND, args.s),
       ];
 
-      extractGame(
-        args._[1],
-        args._[2],
-        undefined,
-        new ExtractConfig(args.d, only.length > 0 ? only : undefined),
-      );
+      extractGame(args._[1], args._[2], {
+        decompilerDebug: args.d,
+        onlyResources: only.length > 0 ? only : undefined,
+      });
     }
   },
   formatLogic: (args: ParsedArgs) => {
