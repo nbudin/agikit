@@ -146,5 +146,34 @@ for (const [name, backend] of Object.entries(backends)) {
 }
 assert.deepStrictEqual(results.native, results.bindgen);
 assert.deepStrictEqual(results.napiWasm, results.bindgen);
+// views go both ways, and the wasm-bindgen build has no equivalent to compare with
+const view = {
+  description: 'a view',
+  loops: [
+    {
+      loopNumber: 0,
+      cels: [
+        { celNumber: 0, width: 3, height: 2, transparentColor: 0, mirrored: false, buffer: new Uint8Array([1, 1, 0, 0, 2, 3]) },
+      ],
+    },
+    {
+      loopNumber: 1,
+      cels: [{ celNumber: 0, width: 3, height: 2, transparentColor: 0, mirrored: true, mirroredFromLoopNumber: 0 }],
+    },
+  ],
+};
+for (const name of ['native', 'napiWasm']) {
+  const { buildView, readViewResource, renderViewCel } = backends[name];
+  const read = readViewResource(buildView(view));
+  assert.strictEqual(read.description, view.description, `${name}: view description`);
+  assert.deepStrictEqual(Array.from(read.loops[0].cels[0].buffer), [1, 1, 0, 0, 2, 3], `${name}: view pixels`);
+  assert.strictEqual(read.loops[1].cels[0].mirroredFromLoopNumber, 0, `${name}: mirrored loop`);
+  const colors = Array.from({ length: 16 }, (_, i) => [i, i, i, 255]);
+  assert.deepStrictEqual(Array.from(renderViewCel(new Uint8Array([0, 2]), 0, colors)), [0, 0, 0, 0, 2, 2, 2, 255]);
+  const short = { ...view.loops[0].cels[0], buffer: new Uint8Array(1) };
+  assert.throws(() => buildView({ loops: [{ loopNumber: 0, cels: [short] }] }), /wrong number of pixels/);
+  assert.throws(() => readViewResource(new Uint8Array([1])), `${name}: truncated view`);
+}
+
 fs.rmSync(work, { recursive: true });
-console.log(`all three builds agree on ${Object.keys(results.bindgen.built).join(', ')} and formatting, extraction and logging`);
+console.log(`all three builds agree on ${Object.keys(results.bindgen.built).join(', ')} and formatting, extraction and logging; views work`);

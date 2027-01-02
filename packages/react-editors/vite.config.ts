@@ -7,8 +7,15 @@ import topLevelAwait from 'vite-plugin-top-level-await';
 export default defineConfig({
   root: 'dev-site',
   plugins: [react(), wasm(), topLevelAwait()],
+  resolve: {
+    alias: {
+      // @agikit/napi imports its browser wasm build from the published package, which doesn't
+      // exist in this repository
+      '@agikit/napi-wasm32-wasip1': resolve(__dirname, '../agikit-napi/agikit.wasip1-browser.js'),
+    },
+  },
   optimizeDeps: {
-    exclude: ['@agikit/core'],
+    exclude: ['@agikit/core', '@agikit/napi', '@agikit/napi-wasm32-wasip1'],
   },
   build: {
     rollupOptions: {

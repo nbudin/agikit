@@ -12,7 +12,7 @@
     "jsx": "react-jsx",
     "esModuleInterop": true,
     "declaration": true,
-    "types": ["node"],
+    "types": ["node", "offscreencanvas"],
     "noUncheckedIndexedAccess": true
     /* Additional Checks */
     // "noImplicitReturns": true, /* Report error when not all code paths in function return a value. */
