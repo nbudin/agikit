@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 pub mod decode;
@@ -7,9 +8,9 @@ pub mod encode;
 pub mod words_txt;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct WordList {
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub words: HashMap<u16, WordListEntry>,
 }
 

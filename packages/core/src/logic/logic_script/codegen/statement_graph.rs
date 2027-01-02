@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-#[cfg(feature = "dot")]
 use std::fmt::Debug;
 
 use petgraph::{

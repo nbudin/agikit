@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "js")]
 use tsify::Tsify;
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::logic::{
@@ -16,9 +18,10 @@ pub mod decode;
 pub mod encode;
 pub mod logic_script;
 
-#[derive(Debug, Clone, PartialEq, Eq, Tsify, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct LogicCommand {
     pub address: u16,
     pub agi_command: AGICommand,
@@ -38,50 +41,56 @@ impl LogicCommand {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Tsify, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct LogicTest {
     pub test_command: TestCommand,
     pub args: Vec<u16>,
     pub negate: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Tsify, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct LogicOr {
     pub or_tests: Vec<LogicTest>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Tsify, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase", tag = "type")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub enum LogicConditionClause {
     Test(LogicTest),
     Or(LogicOr),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Tsify, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct LogicCondition {
     pub address: u16,
     pub clauses: Vec<LogicConditionClause>,
     pub skip_address: u16,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Tsify, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct LogicGoto {
     pub address: u16,
     pub jump_address: u16,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Tsify, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase", tag = "type")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub enum LogicInstruction {
     Command(LogicCommand),
     Condition(LogicCondition),
@@ -98,6 +107,7 @@ impl LogicInstruction {
     }
 }
 
+#[cfg(feature = "js")]
 #[wasm_bindgen(typescript_custom_section)]
 const TS_APPEND_CONTENT: &'static str = r#"
 export type LogicMessages = {
@@ -107,9 +117,10 @@ export type LogicMessages = {
 
 pub type LogicMessages = HashMap<u8, String>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Tsify, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct LogicProgram {
     pub instructions: Vec<LogicInstruction>,
     pub messages: LogicMessages,

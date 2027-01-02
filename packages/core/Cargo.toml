@@ -9,16 +9,15 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 bitfield-struct = "0.11.0"
 include_dir = "0.7.4"
-nodejs-sys = "0.15.0"
 peg = "0.8.5"
-serde = "1.0.219"
+serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.140"
 serde_repr = "0.1.20"
 strum = "0.27.1"
 strum_macros = "0.27.1"
-tsify = { version = "0.5.5", features = ["js"] }
-wasm-bindgen = "0.2.100"
-web-sys = { version = "0.3.77", features = ["console"] }
+tsify = { version = "0.5.5", features = ["js"], optional = true }
+wasm-bindgen = { version = "0.2.100", optional = true }
+web-sys = { version = "0.3.77", features = ["console"], optional = true }
 logic_command_macros = { path = "../logic_command_macros" }
 picture_pen_macros = { path = "../picture_pen_macros" }
 petgraph = "0.8.2"
@@ -36,7 +35,7 @@ similar-asserts = "1.7.0"
 [features]
 default = ["js", "dot"]
 dot = []
-js = []
+js = ["dep:tsify", "dep:wasm-bindgen", "dep:web-sys"]
 peg-trace = ["peg/trace"]
 
 [profile.release]

@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{
@@ -9,13 +10,16 @@ use crate::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectConfig {
-    #[wasm_bindgen(getter_with_clone, js_name = "agiVersion")]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(getter_with_clone, js_name = "agiVersion")
+    )]
     pub agi_version: AGIVersion,
     /// Only AGI version 3 games have a game ID, so AGI 2 projects may leave it out
-    #[wasm_bindgen(getter_with_clone, js_name = "gameId")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone, js_name = "gameId"))]
     #[serde(default = "default_game_id")]
     pub game_id: String,
 }
@@ -24,9 +28,9 @@ fn default_game_id() -> String {
     String::from("AGI")
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl ProjectConfig {
-    #[wasm_bindgen(constructor)]
+    #[cfg_attr(feature = "js", wasm_bindgen(constructor))]
     pub fn new(agi_version: AGIVersion, game_id: String) -> Self {
         Self {
             agi_version,

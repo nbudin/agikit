@@ -233,7 +233,7 @@ pub static DEFAULT_PEN_SETTINGS: PicturePenSettings = PicturePenSettings::new()
     .with_splatter(false);
 
 #[cfg(feature = "js")]
-#[wasm_bindgen(js_name = "getDefaultPenSettings")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = "getDefaultPenSettings"))]
 pub fn get_default_pen_settings() -> PicturePenSettings {
     return DEFAULT_PEN_SETTINGS;
 }

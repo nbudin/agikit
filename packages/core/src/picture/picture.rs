@@ -2,17 +2,19 @@ use bitfield_struct::bitfield;
 use num_enum::{IntoPrimitive, TryFromPrimitive};
 use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 use strum_macros::AsRefStr;
+#[cfg(feature = "js")]
 use tsify::Tsify;
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PictureCoordinate {
     pub x: u8,
     pub y: u8,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Copy, Clone, Debug, Serialize, Deserialize)]
 pub enum PictureCornerStepAxis {
     #[serde(alias = "x")]
@@ -21,24 +23,25 @@ pub enum PictureCornerStepAxis {
     Y,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PictureCornerStep {
     pub axis: PictureCornerStepAxis,
     pub position: u8,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PictureRelativeLineDisplacement {
-    #[wasm_bindgen(js_name = "xDisplacement")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "xDisplacement"))]
     pub x_displacement: u8,
-    #[wasm_bindgen(js_name = "yDisplacement")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "yDisplacement"))]
     pub y_displacement: u8,
 }
 
-#[derive(Clone, Debug, Copy, Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[derive(Clone, Debug, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 #[serde(rename_all = "camelCase")]
 pub enum PicturePenShape {
     Rectangle = 1,
@@ -59,7 +62,7 @@ impl PicturePenShape {
 
 #[bitfield(u8)]
 #[derive(Serialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct PicturePenSettings {
     #[bits(3)]
     pub size: u8,
@@ -108,33 +111,33 @@ impl<'de> Deserialize<'de> for PicturePenSettings {
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl PicturePenSettings {
-    #[wasm_bindgen(getter, js_name = "size")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter, js_name = "size"))]
     pub fn js_size(&self) -> u8 {
         self.size()
     }
 
-    #[wasm_bindgen(getter, js_name = "shape")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter, js_name = "shape"))]
     pub fn js_shape(&self) -> PicturePenShape {
         self.shape()
     }
 
-    #[wasm_bindgen(getter, js_name = "splatter")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter, js_name = "splatter"))]
     pub fn js_splatter(&self) -> bool {
         self.splatter()
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PicturePenPlotPoint {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub position: PictureCoordinate,
     pub texture: Option<u8>,
 }
 
-#[wasm_bindgen(js_name = "PictureCommandOpcodes")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = "PictureCommandOpcodes"))]
 #[derive(Clone, Debug, Copy, IntoPrimitive, TryFromPrimitive)]
 #[repr(u8)]
 pub enum PictureCommandOpcode {
@@ -152,111 +155,117 @@ pub enum PictureCommandOpcode {
     End = 0xff,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetPictureColorPictureCommand {
-    #[wasm_bindgen(js_name = "colorNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "colorNumber"))]
     pub color_number: u8,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl SetPictureColorPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::SetPictureColor
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisablePictureDrawPictureCommand;
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl DisablePictureDrawPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::DisablePictureDraw
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetPriorityColorPictureCommand {
-    #[wasm_bindgen(js_name = "colorNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "colorNumber"))]
     pub color_number: u8,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl SetPriorityColorPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::SetPriorityColor
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisablePriorityDrawPictureCommand;
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl DisablePriorityDrawPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::DisablePriorityDraw
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DrawYCornerPictureCommand {
-    #[wasm_bindgen(getter_with_clone, js_name = "startPosition")]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(getter_with_clone, js_name = "startPosition")
+    )]
     pub start_position: PictureCoordinate,
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub steps: Vec<PictureCornerStep>,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl DrawYCornerPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::DrawYCorner
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DrawXCornerPictureCommand {
-    #[wasm_bindgen(getter_with_clone, js_name = "startPosition")]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(getter_with_clone, js_name = "startPosition")
+    )]
     pub start_position: PictureCoordinate,
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub steps: Vec<PictureCornerStep>,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl DrawXCornerPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::DrawXCorner
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AbsoluteLinePictureCommand {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub points: Vec<PictureCoordinate>,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl AbsoluteLinePictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::AbsoluteLine
     }
@@ -319,41 +328,44 @@ impl<'de> Deserialize<'de> for RelativeLinePoint {
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RelativeLinePictureCommand {
-    #[wasm_bindgen(getter_with_clone, js_name = "startPosition")]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(getter_with_clone, js_name = "startPosition")
+    )]
     pub start_position: PictureCoordinate,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub relative_points: Vec<RelativeLinePoint>,
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen(js_name = "RelativeLinePoint")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = "RelativeLinePoint"))]
 pub struct JsRelativeLinePoint {
     pub x: i8,
     pub y: i8,
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen(js_class = "RelativeLinePoint")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_class = "RelativeLinePoint"))]
 impl JsRelativeLinePoint {
-    #[wasm_bindgen(constructor)]
+    #[cfg_attr(feature = "js", wasm_bindgen(constructor))]
     pub fn new(x: i8, y: i8) -> JsRelativeLinePoint {
         JsRelativeLinePoint { x, y }
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl RelativeLinePictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::RelativeLine
     }
 
     #[cfg(feature = "js")]
-    #[wasm_bindgen(getter, js_name = "relativePoints")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter, js_name = "relativePoints"))]
     pub fn js_relative_points(&self) -> Vec<JsRelativeLinePoint> {
         self.relative_points
             .iter()
@@ -365,56 +377,60 @@ impl RelativeLinePictureCommand {
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FillPictureCommand {
-    #[wasm_bindgen(getter_with_clone, js_name = "startPositions")]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(getter_with_clone, js_name = "startPositions")
+    )]
     pub start_positions: Vec<PictureCoordinate>,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl FillPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::Fill
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChangePenPictureCommand {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub settings: PicturePenSettings,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl ChangePenPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::ChangePen
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlotWithPenPictureCommand {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub points: Vec<PicturePenPlotPoint>,
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl PlotWithPenPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::PlotWithPen
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Tsify, AsRefStr)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[derive(Clone, Debug, Serialize, Deserialize, AsRefStr)]
+#[cfg_attr(feature = "js", derive(Tsify))]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 #[serde(tag = "type")]
 pub enum PictureCommand {
     SetPictureColor(SetPictureColorPictureCommand),
@@ -431,14 +447,14 @@ pub enum PictureCommand {
     End(EndPictureCommand),
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EndPictureCommand;
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl EndPictureCommand {
-    #[wasm_bindgen(getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter))]
     pub fn opcode(&self) -> PictureCommandOpcode {
         PictureCommandOpcode::End
     }
@@ -483,10 +499,10 @@ impl PictureCommand {
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Picture {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub commands: Vec<PictureCommand>,
 }
 

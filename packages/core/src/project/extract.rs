@@ -6,6 +6,7 @@ use std::{
 };
 
 use log::{info, warn};
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::{
@@ -88,14 +89,15 @@ impl Display for ExtractError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct ResourceToExtract {
-    #[wasm_bindgen(js_name = "resourceType")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "resourceType"))]
     pub resource_type: ResourceType,
-    #[wasm_bindgen(js_name = "resourceNumber")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "resourceNumber"))]
     pub resource_number: u8,
 }
 
+#[cfg(feature = "js")]
 #[wasm_bindgen]
 impl ResourceToExtract {
     #[wasm_bindgen(constructor)]
@@ -110,11 +112,14 @@ impl ResourceToExtract {
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct ExtractConfig {
-    #[wasm_bindgen(js_name = "decompilerDebug")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "decompilerDebug"))]
     pub decompiler_debug: bool,
-    #[wasm_bindgen(getter_with_clone, js_name = "onlyResources")]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(getter_with_clone, js_name = "onlyResources")
+    )]
     pub only_resources: Option<Vec<ResourceToExtract>>,
 }
 
@@ -127,6 +132,7 @@ impl Default for ExtractConfig {
     }
 }
 
+#[cfg(feature = "js")]
 #[wasm_bindgen]
 impl ExtractConfig {
     #[wasm_bindgen(constructor)]

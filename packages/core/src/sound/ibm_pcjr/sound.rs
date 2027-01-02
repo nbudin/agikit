@@ -1,13 +1,16 @@
 use bitfield_struct::bitfield;
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "js")]
 use tsify::Tsify;
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::sound::SoundNote;
 
-#[derive(Debug, Clone, Serialize, Deserialize, Tsify)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
 #[serde(rename_all = "camelCase")]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub enum IBMPCjrToneChannel {
     Tone1,
     Tone2,
@@ -114,14 +117,14 @@ pub struct IBMPCjrAttenuationByte {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct IBMPCjrToneNote {
-    #[wasm_bindgen(js_name = "startTime")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "startTime"))]
     pub start_time: u32,
     pub duration: u32,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub frequency_divisor: IBMPCjrFrequencyDivisor,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub attenuation_byte: IBMPCjrAttenuationByte,
 }
 
@@ -152,14 +155,14 @@ impl SoundNote for IBMPCjrToneNote {
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl IBMPCjrToneNote {
-    #[wasm_bindgen(js_name = "frequency", getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "frequency", getter))]
     pub fn js_frequency(&self) -> f64 {
         self.frequency_divisor.frequency()
     }
 
-    #[wasm_bindgen(js_name = "attenuation", getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "attenuation", getter))]
     pub fn js_attenuation(&self) -> u8 {
         match self.attenuation_byte.attenuation_value() {
             Attenuation::Decibels(db) => db,
@@ -168,8 +171,9 @@ impl IBMPCjrToneNote {
     }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Tsify)]
-#[tsify(from_wasm_abi, into_wasm_abi)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
+#[cfg_attr(feature = "js", tsify(from_wasm_abi, into_wasm_abi))]
 #[serde(rename_all = "camelCase")]
 #[repr(u8)]
 pub enum IBMPCjrNoiseType {
@@ -222,14 +226,14 @@ impl IBMPCjrNoiseFrequencyByte {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct IBMPCjrNoiseNote {
-    #[wasm_bindgen(js_name = "startTime")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "startTime"))]
     pub start_time: u32,
     pub duration: u32,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub frequency_byte: IBMPCjrNoiseFrequencyByte,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub attenuation_byte: IBMPCjrAttenuationByte,
 }
 
@@ -261,14 +265,14 @@ impl SoundNote for IBMPCjrNoiseNote {
     }
 }
 
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl IBMPCjrNoiseNote {
-    #[wasm_bindgen(js_name = "frequency")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "frequency"))]
     pub fn js_frequency(&self) -> f64 {
         self.frequency_byte.frequency()
     }
 
-    #[wasm_bindgen(js_name = "attenuation")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "attenuation"))]
     pub fn attenuation(&self) -> u8 {
         match self.attenuation_byte.attenuation_value() {
             Attenuation::Decibels(db) => db,
@@ -278,18 +282,18 @@ impl IBMPCjrNoiseNote {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct IBMPCjrToneVoice {
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub channel: IBMPCjrToneChannel,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub notes: Vec<IBMPCjrToneNote>,
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl IBMPCjrToneVoice {
-    #[wasm_bindgen(getter, js_name = "notes")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter, js_name = "notes"))]
     pub fn js_notes(&self) -> Vec<IBMPCjrToneNote> {
         self.notes
             .iter()
@@ -300,16 +304,16 @@ impl IBMPCjrToneVoice {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct IBMPCjrNoiseVoice {
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub notes: Vec<IBMPCjrNoiseNote>,
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl IBMPCjrNoiseVoice {
-    #[wasm_bindgen(getter, js_name = "notes")]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter, js_name = "notes"))]
     pub fn js_notes(&self) -> Vec<IBMPCjrNoiseNote> {
         self.notes
             .iter()
@@ -320,18 +324,21 @@ impl IBMPCjrNoiseVoice {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 pub struct IBMPCjrSound {
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub tone_voices: [IBMPCjrToneVoice; 3],
-    #[wasm_bindgen(js_name = "noiseVoice", getter_with_clone)]
+    #[cfg_attr(
+        feature = "js",
+        wasm_bindgen(js_name = "noiseVoice", getter_with_clone)
+    )]
     pub noise_voice: IBMPCjrNoiseVoice,
 }
 
 #[cfg(feature = "js")]
-#[wasm_bindgen]
+#[cfg_attr(feature = "js", wasm_bindgen)]
 impl IBMPCjrSound {
-    #[wasm_bindgen(js_name = "toneVoices", getter)]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "toneVoices", getter))]
     pub fn js_tone_voices(&self) -> Vec<IBMPCjrToneVoice> {
         self.tone_voices.to_vec()
     }

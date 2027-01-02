@@ -3,6 +3,7 @@ use std::{collections::HashMap, sync::LazyLock};
 use logic_command_macros::{include_agi_commands, include_test_commands};
 use serde::{Deserialize, Serialize};
 use strum_macros::{AsRefStr, EnumString};
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::agi_version::{AGIPlatform, AGIVersion};
@@ -20,14 +21,14 @@ pub enum AGICommandArgType {
     CtrlCode,
 }
 
-#[wasm_bindgen(skip_typescript)]
+#[cfg_attr(feature = "js", wasm_bindgen(skip_typescript))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AGICommand {
     pub opcode: u8,
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub name: String,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub arg_types: Vec<AGICommandArgType>,
 }
 
@@ -75,16 +76,16 @@ impl AGICommand {
     }
 }
 
-#[wasm_bindgen(skip_typescript)]
+#[cfg_attr(feature = "js", wasm_bindgen(skip_typescript))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TestCommand {
     pub opcode: u8,
-    #[wasm_bindgen(getter_with_clone)]
+    #[cfg_attr(feature = "js", wasm_bindgen(getter_with_clone))]
     pub name: String,
-    #[wasm_bindgen(skip)]
+    #[cfg_attr(feature = "js", wasm_bindgen(skip))]
     pub arg_types: Vec<AGICommandArgType>,
-    #[wasm_bindgen(js_name = "varArgs")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "varArgs"))]
     #[serde(default)]
     pub var_args: bool,
 }
@@ -218,9 +219,12 @@ export class TestCommand {
 }
 "#;
 
-    #[wasm_bindgen]
+    #[cfg_attr(feature = "js", wasm_bindgen)]
     impl AGICommand {
-        #[wasm_bindgen(getter, js_name = "argTypes", skip_typescript)]
+        #[cfg_attr(
+            feature = "js",
+            wasm_bindgen(getter, js_name = "argTypes", skip_typescript)
+        )]
         pub fn js_args(&self) -> Vec<JsValue> {
             self.arg_types
                 .iter()
@@ -229,14 +233,17 @@ export class TestCommand {
         }
     }
 
-    #[wasm_bindgen(js_name = "getAGICommand")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "getAGICommand"))]
     pub fn js_get_agi_command(opcode: u8, agi_version: &AGIVersion) -> Option<AGICommand> {
         AGICommand::get(opcode, agi_version).cloned()
     }
 
-    #[wasm_bindgen]
+    #[cfg_attr(feature = "js", wasm_bindgen)]
     impl TestCommand {
-        #[wasm_bindgen(getter, js_name = "argTypes", skip_typescript)]
+        #[cfg_attr(
+            feature = "js",
+            wasm_bindgen(getter, js_name = "argTypes", skip_typescript)
+        )]
         pub fn js_args(&self) -> Vec<JsValue> {
             self.arg_types
                 .iter()
@@ -245,22 +252,22 @@ export class TestCommand {
         }
     }
 
-    #[wasm_bindgen(js_name = "getTestCommand")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "getTestCommand"))]
     pub fn js_get_test_command(opcode: u8) -> Option<TestCommand> {
         TestCommand::get(opcode).cloned()
     }
 
-    #[wasm_bindgen(js_name = "getAGICommands")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "getAGICommands"))]
     pub fn get_agi_commands() -> Vec<AGICommand> {
         AGI_COMMANDS.values().cloned().collect()
     }
 
-    #[wasm_bindgen(js_name = "getTestCommands")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "getTestCommands"))]
     pub fn get_test_commands() -> Vec<TestCommand> {
         TEST_COMMANDS.values().cloned().collect()
     }
 
-    #[wasm_bindgen(js_name = "getAGICommandsByName")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "getAGICommandsByName"))]
     pub fn get_agi_commands_by_name() -> Result<JsValue, serde_wasm_bindgen::Error> {
         let commands_by_name: HashMap<String, AGICommand> = AGI_COMMANDS
             .values()
@@ -270,7 +277,7 @@ export class TestCommand {
         serde_wasm_bindgen::to_value(&commands_by_name)
     }
 
-    #[wasm_bindgen(js_name = "getTestCommandsByName")]
+    #[cfg_attr(feature = "js", wasm_bindgen(js_name = "getTestCommandsByName"))]
     pub fn get_test_commands_by_name() -> Result<JsValue, serde_wasm_bindgen::Error> {
         let commands_by_name: HashMap<String, TestCommand> = TEST_COMMANDS
             .values()

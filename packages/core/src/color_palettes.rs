@@ -1,18 +1,21 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "js")]
 use tsify::Tsify;
+#[cfg(feature = "js")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
 pub type Color = [u8; 4];
 
-#[derive(Tsify, Serialize, Deserialize)]
-#[tsify(into_wasm_abi, from_wasm_abi)]
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "js", derive(Tsify))]
+#[cfg_attr(feature = "js", tsify(into_wasm_abi, from_wasm_abi))]
 pub struct ColorPalette {
     pub name: String,
-    #[tsify(type = "[number, number, number, number][]")]
+    #[cfg_attr(feature = "js", tsify(type = "[number, number, number, number][]"))]
     pub colors: [Color; 16],
 }
 
-#[wasm_bindgen(js_name = "egaPalette")]
+#[cfg_attr(feature = "js", wasm_bindgen(js_name = "egaPalette"))]
 pub fn ega_palette() -> ColorPalette {
     ColorPalette {
         name: "EGA".to_string(),
