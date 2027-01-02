@@ -4,6 +4,7 @@
 mod exception;
 mod file_provider;
 mod logger;
+mod view;
 
 use agikit_core::{
     logic::logic_script::format::format_logic_script,

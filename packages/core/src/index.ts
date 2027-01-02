@@ -12,6 +12,17 @@ import {
 export const EGAPalette: ColorPalette = egaPalette();
 export * from '../pkg/agikit_core.js';
 
+// These have moved to the napi bindings, and replace the exports of the same names above
+export { buildView, readViewResource, renderViewCel } from './view.js';
+export type {
+  AGIView,
+  MirroredViewCel,
+  NonMirroredViewCel,
+  ViewCel,
+  ViewCelCommon,
+  ViewLoop,
+} from './view.js';
+
 export const agiCommands = getAGICommands();
 export const testCommands = getTestCommands();
 export const agiCommandsByName = getAGICommandsByName();

@@ -25,6 +25,7 @@
     "test": "cargo test && jest"
   },
   "dependencies": {
+    "@agikit/napi": "^0.8.2",
     "assert-never": "^1.2.1",
     "filesize": "^8.0.7",
     "lodash": "^4.17.21",

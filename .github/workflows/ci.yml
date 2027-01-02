@@ -27,9 +27,9 @@ jobs:
     # the core also has to work as plain Rust, for native builds
     - run: cargo test -p agikit-core --no-default-features
     - run: "! cargo tree -p agikit-core --no-default-features -e normal | grep -E 'wasm-bindgen|js-sys|web-sys|tsify'"
-    - run: yarn workspace @agikit/core run build
-    # the CLI uses the napi bindings, both native and as wasm
+    # core and the CLI use the napi bindings, both native and as wasm
     - run: yarn workspace @agikit/napi run build
+    - run: yarn workspace @agikit/core run build
     # react-editors, logic-language-server and agikit-vscode still depend on APIs that
     # haven't been ported to Rust, so they aren't type checked here yet
     - run: yarn workspace @agikit/cli run build
