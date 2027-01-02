@@ -120,6 +120,7 @@ impl<'a> Iterator for ViewRLEDecoder<'a> {
 #[derive(Debug)]
 enum ViewRLEEncoderState {
     Start,
+    Run { color: u8, length: usize },
     ReachedLineEnd,
     Done,
 }
@@ -169,33 +170,41 @@ impl<Data: Iterator<Item = u8>> Iterator for ViewRLEEncoder<'_, Data> {
 
                 self.advance();
 
-                let mut count: u8 = 1;
-
-                loop {
-                    let next_color = self.input.peek();
-                    if next_color.is_none()
-                        || next_color.unwrap() != &color
-                        || count == 15
-                        || self.x == 0
-                    {
-                        break;
-                    }
+                let mut length: usize = 1;
+                while self.x != 0 && self.input.peek() == Some(&&color) {
                     self.advance();
                     self.input.next();
-                    count += 1;
+                    length += 1;
                 }
 
-                if self.x == 0 {
+                // the decoder fills the rest of a row with transparency, so a transparent run that
+                // reaches the end of one is left out, however long it is
+                if self.x == 0 && color == self.transparent_color {
                     self.state = ViewRLEEncoderState::ReachedLineEnd;
-
-                    if color == self.transparent_color {
-                        // Skip returning the RLE data for transparent colors
-                        return self.next();
-                    }
+                    return self.next();
                 }
 
-                let rle_byte = RLEColorByte::new().with_count(count).with_color(color);
-                return Some(rle_byte.into_bits());
+                self.state = ViewRLEEncoderState::Run { color, length };
+                self.next()
+            }
+            ViewRLEEncoderState::Run { color, length } => {
+                // one byte holds at most 15 pixels
+                let count = length.min(15);
+                self.state = if length > count {
+                    ViewRLEEncoderState::Run {
+                        color,
+                        length: length - count,
+                    }
+                } else if self.x == 0 {
+                    ViewRLEEncoderState::ReachedLineEnd
+                } else {
+                    ViewRLEEncoderState::Start
+                };
+
+                let rle_byte = RLEColorByte::new()
+                    .with_count(count as u8)
+                    .with_color(color);
+                Some(rle_byte.into_bits())
             }
             ViewRLEEncoderState::ReachedLineEnd => {
                 self.state = if self.y < self.height {
@@ -221,6 +230,23 @@ mod test {
         let encoder = ViewRLEEncoder::new(&mut iterator, 3, 3, 3);
         let encoded: Vec<u8> = encoder.collect();
         assert_eq!(encoded, vec![0x13, 0, 0x22, 0, 0]);
+    }
+
+    #[test]
+    fn test_rle_encoding_long_runs() {
+        let encode = |pixels: &[u8]| -> Vec<u8> {
+            let mut iterator = pixels.iter().cloned();
+            ViewRLEEncoder::new(&mut iterator, pixels.len(), 1, 0).collect()
+        };
+
+        assert_eq!(encode(&[5; 20]), vec![0x5f, 0x55, 0]);
+        // a transparent run that reaches the end of the row is left out entirely
+        let mut pixels = vec![5];
+        pixels.extend([0; 40]);
+        assert_eq!(encode(&pixels), vec![0x51, 0]);
+        // but not one that has something after it
+        pixels.push(5);
+        assert_eq!(encode(&pixels), vec![0x51, 0x0f, 0x0f, 0x0a, 0x51, 0]);
     }
 
     #[test]
