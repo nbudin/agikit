@@ -18,7 +18,7 @@ jobs:
       with:
         node-version-file: '.node-version'
         cache: 'yarn'
-    - run: rustup target add wasm32-unknown-unknown
+    - run: rustup target add wasm32-unknown-unknown wasm32-wasip1
     - uses: taiki-e/install-action@v2
       with:
         tool: wasm-pack
@@ -33,5 +33,10 @@ jobs:
     - run: yarn workspace @agikit/cli run build
     # the command has to load the wasm build under Node, which type checking doesn't cover
     - run: scripts/smoke-test-cli.sh
+    # the napi bindings, native and as wasm, have to match the wasm-bindgen build they replace
+    - run: yarn workspace @agikit/napi run build:native
+    - run: yarn workspace @agikit/napi run build:wasm
+    - run: yarn workspace @agikit/napi run test:parity
+    - run: yarn workspace @agikit/napi run test:vite
     # There are currently no JS tests; this picks up new ones as they're added
     - run: yarn jest --passWithNoTests
